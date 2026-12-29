@@ -98,9 +98,16 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: DauphinDM/nife
+          ref: development
+          path: nife-src
       - uses: actions/download-artifact@v4
         with:
           name: manager-smoke
           path: packaged
       - name: Check native WebView2 manager host
+        env:
+          NIFE_REPO: ${{ github.workspace }}/nife-src
         run: python tests/manager_webview2.py packaged/NifeInstallationManager.exe
