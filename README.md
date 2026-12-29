@@ -19,6 +19,12 @@ Screenshots use fixture release metadata and a temporary install root so no
 local user data is shown. See [docs/screenshots/README.md](docs/screenshots/README.md),
 [docs/design-references.md](docs/design-references.md), and [docs/ui-design.md](docs/ui-design.md).
 
+## Releases
+
+Tagged releases (`vX.Y.Z`) attach a portable Linux app directory tarball, a
+Linux AppImage, a Windows manager ZIP, a Windows setup executable, and
+`SHA256SUMS`. Release steps live in [RELEASE_GUIDE.md](RELEASE_GUIDE.md).
+
 ## Components
 
 - `manager/`: the single Installation Manager UI, state machine, and assets:
