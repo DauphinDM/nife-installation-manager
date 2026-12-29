@@ -190,6 +190,100 @@ public i32 Main() {
     if (!MC.AppendComponentContainerId(ref idName, ref idPos, 52) || !Same(in idName, idPos, "comp-slot-lib-47")) { return 74; }
     idPos = 0;
     if (MC.AppendReleaseContainerId(ref idName, ref idPos, 8) || MC.AppendComponentContainerId(ref idName, ref idPos, 53)) { return 75; }
+    idPos = 0;
+    if (!MC.AppendGroupHeadingId(ref idName, ref idPos, 0) || !Same(in idName, idPos, "comp-group-tools")) { return 94; }
+    idPos = 0;
+    if (!MC.AppendGroupHeadingId(ref idName, ref idPos, 1) || !Same(in idName, idPos, "comp-group-std-1")) { return 95; }
+    idPos = 0;
+    if (!MC.AppendGroupHeadingId(ref idName, ref idPos, 52) || !Same(in idName, idPos, "comp-group-lib-47")) { return 96; }
+    idPos = 0;
+    if (MC.AppendGroupHeadingId(ref idName, ref idPos, 53)) { return 97; }
+
+    buffer groupedCatalogText = Str.ToBuffer("{\"id\":30,\"ok\":true,\"data\":{\"version\":\"0.8.1\",\"legacy\":false,\"components\":[{\"id\":\"compiler\",\"name\":\"Compiler\",\"description\":\"Nife compiler\",\"group\":\"Toolchain\",\"installed\":false},{\"id\":\"examples\",\"name\":\"Examples\",\"description\":\"Example shaders\",\"group\":\"Extras\",\"installed\":false},{\"id\":\"lib-math\",\"name\":\"Math\",\"description\":\"Scalar math\",\"group\":\"Math\",\"installed\":true},{\"id\":\"lib-vector\",\"name\":\"Vector\",\"description\":\"Vectors\",\"group\":\"Geometry\",\"installed\":false},{\"id\":\"lib-matrix\",\"name\":\"Matrix\",\"description\":\"Matrix math\",\"group\":\"Math\",\"installed\":false},{\"id\":\"lib-shape\",\"name\":\"Shape\",\"description\":\"Shapes\",\"group\":\"Geometry\",\"installed\":false},{\"id\":\"lib-nogroup\",\"name\":\"NoGroup\",\"description\":\"Legacy library\",\"installed\":false},{\"id\":\"lib-bytes\",\"name\":\"Bytes\",\"description\":\"Binary data\",\"group\":\"Binary\",\"installed\":false}]}}");
+    mut MC.State grouped = MC.NewState();
+    grouped.HelperReady = true;
+    grouped.SnapshotLen = Buffer.Length(in snapshotText);
+    grouped.ReleasesLen = Buffer.Length(in releasesText);
+    grouped.CatalogLen = Buffer.Length(in groupedCatalogText);
+    if (!MC.ApplySnapshot(ref grouped, in snapshotText, in releasesText)) { return 98; }
+    if (!MC.ApplyReleases(ref grouped, in releasesText, in snapshotText)) { return 99; }
+    if (!MC.ApplyCatalog(ref grouped, in groupedCatalogText, in releasesText)) { return 100; }
+    if (grouped.ValidComponents != 8 || grouped.SelectedComponents != 1) { return 101; }
+    if (!MC.SpanStringEquals(in groupedCatalogText, grouped.Components[0].Group, "Toolchain") ||
+        !MC.SpanStringEquals(in groupedCatalogText, grouped.Components[2].Group, "Extras")) { return 102; }
+    if (!MC.SpanStringEquals(in groupedCatalogText, grouped.Components[5].Id, "lib-math") ||
+        !MC.SpanStringEquals(in groupedCatalogText, grouped.Components[6].Id, "lib-matrix") ||
+        !MC.SpanStringEquals(in groupedCatalogText, grouped.Components[7].Id, "lib-vector") ||
+        !MC.SpanStringEquals(in groupedCatalogText, grouped.Components[8].Id, "lib-shape") ||
+        !MC.SpanStringEquals(in groupedCatalogText, grouped.Components[9].Id, "lib-nogroup") ||
+        !MC.SpanStringEquals(in groupedCatalogText, grouped.Components[10].Id, "lib-bytes")) { return 103; }
+    if (!MC.SpanStringEquals(in groupedCatalogText, grouped.Components[5].Group, "Math") ||
+        MC.ComponentHasGroup(grouped, in groupedCatalogText, 9)) { return 104; }
+    if (!MC.SameComponentGroup(grouped, in groupedCatalogText, 5, 6) ||
+        MC.SameComponentGroup(grouped, in groupedCatalogText, 5, 7) ||
+        !MC.SameComponentGroup(grouped, in groupedCatalogText, 7, 8)) { return 105; }
+    if (!MC.IsFirstVisibleInGroup(grouped, in groupedCatalogText, 5) ||
+        MC.IsFirstVisibleInGroup(grouped, in groupedCatalogText, 6) ||
+        !MC.IsFirstVisibleInGroup(grouped, in groupedCatalogText, 7) ||
+        MC.IsFirstVisibleInGroup(grouped, in groupedCatalogText, 8) ||
+        !MC.IsFirstVisibleInGroup(grouped, in groupedCatalogText, 9) ||
+        !MC.IsFirstVisibleInGroup(grouped, in groupedCatalogText, 10)) { return 106; }
+    mut i32 headingLength = MC.BuildGroupHeadingToken(ref token, in groupedCatalogText, grouped, 5);
+    if (!Same(in token, headingLength, "\"Math - 1 of 2 selected\"")) { return 107; }
+    headingLength = MC.BuildGroupHeadingToken(ref token, in groupedCatalogText, grouped, 7);
+    if (!Same(in token, headingLength, "\"Geometry - 0 of 2 selected\"")) { return 108; }
+    headingLength = MC.BuildGroupHeadingToken(ref token, in groupedCatalogText, grouped, 9);
+    if (!Same(in token, headingLength, "\"Libraries - 0 of 1 selected\"")) { return 109; }
+    headingLength = MC.BuildLibrariesHeadingToken(ref token, grouped);
+    if (!Same(in token, headingLength, "\"Libraries - 1 of 6 selected\"")) { return 110; }
+
+    buffer filterShapes = Str.ToBuffer("SHAPES");
+    if (!MC.SetComponentFilter(ref grouped, in filterShapes, Buffer.Length(in filterShapes))) { return 111; }
+    if (!MC.IsFirstVisibleInGroup(grouped, in groupedCatalogText, 8) ||
+        MC.IsFirstVisibleInGroup(grouped, in groupedCatalogText, 7) ||
+        MC.IsFirstVisibleInGroup(grouped, in groupedCatalogText, 5)) { return 112; }
+    if (!MC.SetComponentFilter(ref grouped, in filterMath, 0)) { return 113; }
+    if (!MC.SetComponentFilter(ref grouped, in filterMath, Buffer.Length(in filterMath))) { return 114; }
+    if (!MC.IsFirstVisibleInGroup(grouped, in groupedCatalogText, 5) ||
+        MC.IsFirstVisibleInGroup(grouped, in groupedCatalogText, 6) ||
+        MC.IsFirstVisibleInGroup(grouped, in groupedCatalogText, 7)) { return 115; }
+    if (MC.CountVisibleComponents(grouped, in groupedCatalogText) != 2) { return 116; }
+    if (!MC.SetComponentFilter(ref grouped, in filterMath, 0)) { return 117; }
+
+    if (!MC.ToggleComponentGroup(ref grouped, in groupedCatalogText, 5) || grouped.SelectedComponents != 2 ||
+        !grouped.Components[5].Selected || !grouped.Components[6].Selected || grouped.Components[7].Selected) { return 118; }
+    headingLength = MC.BuildGroupHeadingToken(ref token, in groupedCatalogText, grouped, 5);
+    if (!Same(in token, headingLength, "\"Math - 2 of 2 selected\"")) { return 119; }
+    if (!MC.ToggleComponentGroup(ref grouped, in groupedCatalogText, 6) || grouped.SelectedComponents != 0 ||
+        grouped.Components[5].Selected || grouped.Components[6].Selected) { return 120; }
+    if (!MC.ToggleComponentGroup(ref grouped, in groupedCatalogText, 7) || grouped.SelectedComponents != 2 ||
+        !grouped.Components[7].Selected || !grouped.Components[8].Selected) { return 121; }
+    if (!MC.ToggleComponentGroup(ref grouped, in groupedCatalogText, 8) || grouped.SelectedComponents != 0) { return 122; }
+    i32 groupedPending = MC.BeginPending(ref grouped, MC.PendingCatalog, 1, 0);
+    if (MC.ToggleComponentGroup(ref grouped, in groupedCatalogText, 5)) { return 123; }
+    MC.RemovePending(ref grouped, MC.FindPending(grouped, groupedPending));
+
+    buffer legacyCatalogText = Str.ToBuffer("{\"id\":31,\"ok\":true,\"data\":{\"version\":\"0.8.1\",\"legacy\":true,\"components\":[{\"id\":\"compiler\",\"name\":\"Compiler\",\"description\":\"Nife compiler\",\"installed\":false},{\"id\":\"libraries\",\"name\":\"Libraries\",\"description\":\"All libraries\",\"installed\":false},{\"id\":\"examples\",\"name\":\"Examples\",\"description\":\"Examples\",\"installed\":false},{\"id\":\"docs\",\"name\":\"Documentation\",\"description\":\"Offline docs\",\"installed\":false}]}}");
+    grouped.CatalogLen = Buffer.Length(in legacyCatalogText);
+    if (!MC.ApplyCatalog(ref grouped, in legacyCatalogText, in releasesText)) { return 124; }
+    if (grouped.ValidComponents != 4 || grouped.SelectedComponents != 0) { return 125; }
+    if (MC.ComponentHasGroup(grouped, in legacyCatalogText, 0) || MC.ComponentHasGroup(grouped, in legacyCatalogText, 1) ||
+        MC.ComponentHasGroup(grouped, in legacyCatalogText, 2) || MC.ComponentHasGroup(grouped, in legacyCatalogText, 4)) { return 126; }
+    headingLength = MC.BuildGroupHeadingToken(ref token, in legacyCatalogText, grouped, 0);
+    if (!Same(in token, headingLength, "\"Toolchain - 0 of 1 selected\"")) { return 127; }
+    headingLength = MC.BuildGroupHeadingToken(ref token, in legacyCatalogText, grouped, 1);
+    if (!Same(in token, headingLength, "\"Libraries - 0 of 1 selected\"")) { return 128; }
+    headingLength = MC.BuildGroupHeadingToken(ref token, in legacyCatalogText, grouped, 2);
+    if (!Same(in token, headingLength, "\"Extras - 0 of 2 selected\"")) { return 129; }
+    if (!MC.IsFirstVisibleInGroup(grouped, in legacyCatalogText, 2) ||
+        MC.IsFirstVisibleInGroup(grouped, in legacyCatalogText, 4)) { return 130; }
+    buffer filterDocs = Str.ToBuffer("Documentation");
+    if (!MC.SetComponentFilter(ref grouped, in filterDocs, Buffer.Length(in filterDocs))) { return 131; }
+    if (!MC.IsFirstVisibleInGroup(grouped, in legacyCatalogText, 4) ||
+        MC.IsFirstVisibleInGroup(grouped, in legacyCatalogText, 2)) { return 132; }
+    if (!MC.SetComponentFilter(ref grouped, in filterMath, 0)) { return 133; }
+    if (!MC.ToggleComponentGroup(ref grouped, in legacyCatalogText, 4) || grouped.SelectedComponents != 2 ||
+        !grouped.Components[2].Selected || !grouped.Components[4].Selected) { return 134; }
 
     Console.WriteLine("manager-core: ok");
     return 0;

@@ -305,6 +305,29 @@
   font-weight: bold;
 }
 
+.component-section {
+  color: var(--neat-text);
+}
+
+.group-action {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 0;
+  background: var(--group-bg);
+  color: var(--neat-muted);
+  text-align: left;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.component-subgroup {
+  height: 30px;
+  padding: 0 16px 0 28px;
+  font-size: 12px;
+}
+
 .component-row {
   flex: 0 0 auto;
   gap: 0;

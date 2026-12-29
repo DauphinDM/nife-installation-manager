@@ -13,7 +13,7 @@ embedded browser.
 | `app.ui.xml`, `app.ui.css` | Native Neat layout and blue blocky theme. Dark by default; `.neat-theme-light` variables support `<ui theme="light">`. |
 | `icon.png`, `icon.svg` | Canonical blocky cyan-to-blue Nife mark for the brand header and Linux/Windows packaging. |
 | `src/main.nife` | Neat host window loop, `nifeinstall` C ABI calls, UI command generation, filter/event handling, progress/error handling, and action gating. |
-| `src/manager_core.nife` | Pure Nife state machine, JSON protocol parsing, filter matching, request builders, component selection, and gating predicates. It has no Neat/native imports and is tested independently. |
+| `src/manager_core.nife` | Pure Nife state machine, JSON protocol parsing, component grouping/filter matching, request builders, selection, and gating predicates. It has no Neat/native imports and is tested independently. |
 | `packaging/linux/build_manager.py` | Uses `nifec`/`neatui` from a Nife checkout/build and builds `nifeinstall` from this repository; compiles the manager; stages helpers/UI into a portable app directory and validates no WebFrame artifact is present. |
 | `packaging/windows/build_manager.py` | Builds the Windows `nifeinstall.dll`, wrapper/CLI `NifeInstallationManager.exe`, native `NifeManagerApp.exe`, `neatui.dll`, UI assets, and setup payload. |
 | `tests/manager.py` | Deterministic app build/staging/ELF checks, UI/native layout checks, Linux + Wine pure-Nife core tests, packaging check, helper fixture integration, and optional Xvfb GUI smoke (skips without an isolated display). |
@@ -65,7 +65,8 @@ theme="dark" name="nife-installation-manager">`.
 | `release-0`..`release-7` | `select-release` click (id identifies slot) | Select a release card; host loads its `catalog`. |
 | `component-filter` | `input` | Case-insensitive filter over component name/description, updating visible rows and match note. |
 | `comp-compiler`, `comp-libraries`, `comp-examples`, `comp-engine`, `comp-docs` | `change` (id identifies component) | Standard component selection. |
-| `comp-lib-0`..`comp-lib-47` | `change` (id identifies component) | Library component selection (up to 48 catalog libraries). |
+| `comp-lib-0`..`comp-lib-47` | `change` (id identifies component) | Library component selection (up to 48 catalog libraries), ordered by catalog group. |
+| `comp-group-tools`, `comp-group-std-1`..`comp-group-std-4`, `comp-group-lib-0`..`comp-group-lib-47` | `toggle-group` click (id identifies group slot) | Category heading; toggles every component in that catalog group and shows `Group - N of M selected`. |
 | `select-all` | `select-all` | Select all valid components or clear all. |
 | `install` | `install` | Primary button; label `Install`/`Apply changes`; sends `install` with selected component ids. |
 | `repair` | `repair` | Sends `repair` for the selected installed release. |
@@ -78,14 +79,15 @@ Display/status ids updated by the host: `release-slot-0`..`release-slot-7`
 (containers; `selected` marks the current one), the `detail` text of each
 `release-N` (`Default`/`Installed`), `release-title`, `release-meta`,
 `release-notes` (Markdown flattened to a short paragraph), `root-path`,
-`banner`, `banner-text`, `comp-group-tools`, `comp-group-libs`,
-`components-count`, `components-note`, `status-text`, and `progress`
-(`max="100"`).
+`banner`, `banner-text`, the component group headings (`comp-group-tools`,
+`comp-group-std-1`..`comp-group-std-4`, `comp-group-lib-0`..`comp-group-lib-47`,
+plus the `Libraries` section heading `comp-group-libs`), `components-count`,
+`components-note`, `status-text`, and `progress` (`max="100"`).
 
 State/gating rules:
 
-- All requests and operations disable the action buttons, release cards, and
-  component checkboxes while pending.
+- All requests and operations disable the action buttons, release cards,
+  component checkboxes, and category heading toggles while pending.
 - `install` requires a ready catalog and at least one selected component; its
   label is `Apply changes` when the selected release is installed.
 - `repair`, `uninstall`, and `set-default` are hidden unless the selected release
@@ -95,12 +97,25 @@ State/gating rules:
 - Dependencies listed by the catalog are expanded by `nifeinstall` on install;
   after every snapshot-changing operation, the host reloads `catalog` so
   installed flags and the selection reflect the helper's final state.
+- Each component's catalog `group` is parsed and stored; missing or empty groups
+  fall back to `Toolchain` (compiler), `Libraries` (libraries), or `Extras`
+  (other standard components). Standard rows keep their catalog group headings;
+  library slots are stably grouped by first catalog appearance of each group,
+  with catalog order preserved inside a group.
+- Category headings show `Group - N of M selected` and toggle the whole group
+  (select all remaining, or clear when all are selected). Library category
+  headings sit under the `Libraries - N of M selected` section heading.
 - Component filtering matches name or description case-insensitively, persists
   across rerenders/release switches, and shows `Showing N of M components.` or
-  `No components match the filter.` while the catalog is ready.
+  `No components match the filter.` while the catalog is ready. Group headings
+  are shown only for groups with a visible match and stay hidden if every
+  component in the group is filtered out.
 - The sidebar shows up to 8 releases; the current `lib/catalog.json` has 48
   libraries, fitting the 48 library rows. Releases beyond 8 and libraries
   beyond 48 are not rendered (the UI shows a note when libraries overflow).
+  Grouping reorders display slots only; `comp-lib-N` selects the component in
+  display slot N and install requests still send the stable catalog component
+  ids (`compiler`, `lib-math`, ...).
 
 ## Build and run
 

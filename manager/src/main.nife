@@ -139,6 +139,32 @@ private void SendCheckedComponent(u64 host, i32 slot, bool checked, ref buffer c
     SendValueBoolSlot(host, true, slot, "checked", checked, ref cmd);
 }
 
+private void SendGroupHeadingToken(u64 host, i32 slot, in buffer token, i32 tokenLength, ref buffer cmd) {
+    if (tokenLength <= 0) { return; }
+    mut i32 pos = 0;
+    if (!MC.AppendText(ref cmd, ref pos, "{\"neat\":\"update\",\"id\":\"")) { return; }
+    if (!MC.AppendGroupHeadingId(ref cmd, ref pos, slot)) { return; }
+    if (!MC.AppendText(ref cmd, ref pos, "\",\"text\":")) { return; }
+    if (!MC.AppendBytes(ref cmd, ref pos, in token, 0, tokenLength)) { return; }
+    if (!MC.AppendText(ref cmd, ref pos, "}")) { return; }
+    Neat.SendBuffer(host, in cmd, pos);
+}
+
+private void SendDisableGroupHeading(u64 host, i32 slot, bool disabled, ref buffer cmd) {
+    mut i32 pos = 0;
+    if (!MC.AppendText(ref cmd, ref pos, "{\"neat\":\"value\",\"id\":\"")) { return; }
+    if (!MC.AppendGroupHeadingId(ref cmd, ref pos, slot)) { return; }
+    if (!MC.AppendText(ref cmd, ref pos, "\",\"disabled\":")) { return; }
+    if (!MC.AppendText(ref cmd, ref pos, disabled ? "true" : "false")) { return; }
+    if (!MC.AppendText(ref cmd, ref pos, "}")) { return; }
+    Neat.SendBuffer(host, in cmd, pos);
+}
+
+private void SendLibrariesHeading(u64 host, in MC.State s, ref buffer cmd, ref buffer token) {
+    i32 length = MC.BuildLibrariesHeadingToken(ref token, s);
+    if (length > 0) { SendUpdateToken(host, "comp-group-libs", in token, length, ref cmd); }
+}
+
 private void SendProgress(u64 host, i32 value, ref buffer cmd) {
     mut i32 clamped = value;
     if (clamped < 0) { clamped = 0; }
@@ -161,6 +187,16 @@ private bool AppendVisibilityItem(ref buffer list, ref i32 pos, ref bool first, 
     } else {
         if (!MC.AppendReleaseContainerId(ref list, ref pos, slot)) { return false; }
     }
+    return MC.AppendText(ref list, ref pos, "\"");
+}
+
+private bool AppendGroupHeadingVisibilityItem(ref buffer list, ref i32 pos, ref bool first, i32 slot) {
+    if (!first) {
+        if (!MC.AppendText(ref list, ref pos, ",")) { return false; }
+    }
+    first = false;
+    if (!MC.AppendText(ref list, ref pos, "\"")) { return false; }
+    if (!MC.AppendGroupHeadingId(ref list, ref pos, slot)) { return false; }
     return MC.AppendText(ref list, ref pos, "\"");
 }
 
@@ -230,7 +266,6 @@ private bool AnyComponentVisible(in MC.State s, in buffer catalogDoc, i32 start,
 }
 
 private void UpdateComponentVisibility(u64 host, ref MC.State s, in buffer catalogDoc, ref buffer list, ref buffer cmd) {
-    SendSingleVisibility(host, "comp-group-tools", AnyComponentVisible(s, in catalogDoc, 0, MC.StandardSlots), ref cmd);
     SendSingleVisibility(host, "comp-group-libs", AnyComponentVisible(s, in catalogDoc, MC.StandardSlots, MC.MaxComponents), ref cmd);
     mut i32 pos = 0;
     mut bool first = true;
@@ -259,6 +294,41 @@ private void UpdateComponentVisibility(u64 host, ref MC.State s, in buffer catal
         if (!visible && s.Components[i].Shown) {
             if (!AppendVisibilityItem(ref list, ref pos, ref first, true, i)) { open = false; break; }
             s.Components[i].Shown = false;
+            count += 1;
+        }
+        i += 1;
+    }
+    if (open && count > 0 && MC.AppendText(ref list, ref pos, "]")) {
+        SendVisibilityList(host, false, in list, pos, ref cmd);
+    }
+
+    pos = 0;
+    first = true;
+    count = 0;
+    open = MC.AppendText(ref list, ref pos, "[");
+    i = 0;
+    while (open && i < MC.MaxComponents) {
+        bool visible = MC.IsFirstVisibleInGroup(s, in catalogDoc, i);
+        if (visible && !s.Components[i].GroupShown) {
+            if (!AppendGroupHeadingVisibilityItem(ref list, ref pos, ref first, i)) { open = false; break; }
+            s.Components[i].GroupShown = true;
+            count += 1;
+        }
+        i += 1;
+    }
+    if (open && count > 0 && MC.AppendText(ref list, ref pos, "]")) {
+        SendVisibilityList(host, true, in list, pos, ref cmd);
+    }
+    pos = 0;
+    first = true;
+    count = 0;
+    open = MC.AppendText(ref list, ref pos, "[");
+    i = 0;
+    while (open && i < MC.MaxComponents) {
+        bool visible = MC.IsFirstVisibleInGroup(s, in catalogDoc, i);
+        if (!visible && s.Components[i].GroupShown) {
+            if (!AppendGroupHeadingVisibilityItem(ref list, ref pos, ref first, i)) { open = false; break; }
+            s.Components[i].GroupShown = false;
             count += 1;
         }
         i += 1;
@@ -506,6 +576,7 @@ private void RenderComponentLocks(u64 host, in MC.State s, ref buffer cmd) {
     while (i < MC.MaxComponents) {
         if (s.Components[i].Valid) {
             SendDisableComponent(host, i, locked, ref cmd);
+            SendDisableGroupHeading(host, i, locked, ref cmd);
         }
         i += 1;
     }
@@ -528,9 +599,14 @@ private void RenderComponents(u64 host, ref MC.State s, in buffer catalogDoc, re
         if (s.Components[i].Valid) {
             SendComponentText(host, i, in catalogDoc, s.Components[i].Name, s.Components[i].Description, ref cmd);
             SendCheckedComponent(host, i, s.Components[i].Selected, ref cmd);
+            i32 headingLength = MC.BuildGroupHeadingToken(ref token, in catalogDoc, s, i);
+            if (headingLength > 0) {
+                SendGroupHeadingToken(host, i, in token, headingLength, ref cmd);
+            }
         }
         i += 1;
     }
+    SendLibrariesHeading(host, s, ref cmd, ref token);
     UpdateComponentVisibility(host, ref s, in catalogDoc, ref token, ref cmd);
     i32 countLength = MC.BuildCountToken(ref token, s.SelectedComponents, s.ValidComponents);
     if (countLength > 0) {
@@ -1010,6 +1086,32 @@ private bool ParseComponentSlotId(in buffer msg, MC.Span id, ref i32 slot) {
     return true;
 }
 
+private bool ParseGroupHeadingSlotId(in buffer msg, MC.Span id, ref i32 slot) {
+    if (MC.SpanStringEquals(in msg, id, "comp-group-tools")) { slot = 0; return true; }
+    bool standard = MC.SpanStringStartsWith(in msg, id, "comp-group-std-");
+    bool library = MC.SpanStringStartsWith(in msg, id, "comp-group-lib-");
+    if (!standard && !library) { return false; }
+    i32 contentLength = id.Length - 2;
+    i32 start = 15;
+    if (contentLength <= start || contentLength - start > 2) { return false; }
+    mut i32 value = 0;
+    mut i32 index = start;
+    while (index < contentLength) {
+        i32 byte = msg[id.Offset + 1 + index];
+        if (byte < 48 || byte > 57) { return false; }
+        value = value * 10 + (byte - 48);
+        index += 1;
+    }
+    if (standard) {
+        if (value < 1 || value >= MC.StandardSlots) { return false; }
+        slot = value;
+        return true;
+    }
+    if (value < 0 || value >= MC.LibrarySlots) { return false; }
+    slot = MC.StandardSlots + value;
+    return true;
+}
+
 private void HandleUiMessage(u64 host, u64 helper, ref MC.State s, in buffer msg, i32 msgLength,
                              in buffer releasesDoc, in buffer snapshotDoc, in buffer catalogDoc,
                              ref buffer requestBuf, ref buffer cmd, ref buffer token, ref buffer decoded) {
@@ -1066,6 +1168,18 @@ private void HandleUiMessage(u64 host, u64 helper, ref MC.State s, in buffer msg
         if (MC.SpanStringEquals(in msg, actionSpan, "select-all")) {
             MC.DisarmUninstall(ref s);
             if (MC.ToggleSelectAll(ref s)) {
+                RenderComponents(host, ref s, in catalogDoc, ref cmd, ref token);
+                RenderComponentLocks(host, s, ref cmd);
+            }
+            RenderActions(host, s, ref cmd, ref token);
+            return;
+        }
+        if (MC.SpanStringEquals(in msg, actionSpan, "toggle-group")) {
+            if (!hasId) { return; }
+            mut i32 groupSlot = -1;
+            if (!ParseGroupHeadingSlotId(in msg, idSpan, ref groupSlot)) { return; }
+            MC.DisarmUninstall(ref s);
+            if (MC.ToggleComponentGroup(ref s, in catalogDoc, groupSlot)) {
                 RenderComponents(host, ref s, in catalogDoc, ref cmd, ref token);
                 RenderComponentLocks(host, s, ref cmd);
             }

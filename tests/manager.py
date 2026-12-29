@@ -35,8 +35,10 @@ for _i in range(8):
     REQUIRED_IDS += (f"release-slot-{_i}", f"release-{_i}")
 for _name in ("compiler", "libraries", "examples", "engine", "docs"):
     REQUIRED_IDS += (f"comp-slot-{_name}", f"comp-{_name}")
+for _i in range(4):
+    REQUIRED_IDS += (f"comp-group-std-{_i + 1}",)
 for _i in range(48):
-    REQUIRED_IDS += (f"comp-slot-lib-{_i}", f"comp-lib-{_i}")
+    REQUIRED_IDS += (f"comp-slot-lib-{_i}", f"comp-lib-{_i}", f"comp-group-lib-{_i}")
 
 REQUIRED_ACTIONS = {
     "refresh-releases": "refresh-releases",
@@ -47,7 +49,12 @@ REQUIRED_ACTIONS = {
     "set-default": "set-default",
     "open-folder": "open-folder",
     "banner-dismiss": "dismiss-banner",
+    "comp-group-tools": "toggle-group",
 }
+for _i in range(4):
+    REQUIRED_ACTIONS[f"comp-group-std-{_i + 1}"] = "toggle-group"
+for _i in range(48):
+    REQUIRED_ACTIONS[f"comp-group-lib-{_i}"] = "toggle-group"
 for _i in range(8):
     REQUIRED_ACTIONS[f"release-{_i}"] = "select-release"
 
@@ -193,6 +200,8 @@ def check_sources() -> None:
         raise AssertionError("visibility commands must target slot containers (release-slot-N/comp-slot-*)")
     if "AppendReleaseSlotId" in vis_block or "AppendComponentSlotId" in vis_block:
         raise AssertionError("visibility commands must not target controls instead of hidden slot containers")
+    if "AppendGroupHeadingId" not in main_src or "ToggleComponentGroup" not in main_src or '"toggle-group"' not in main_src:
+        raise AssertionError("main.nife must wire category heading visibility and toggle-group actions")
     for helper in ("IsValidRange", "TryGetField", "ArrayLengthBytes", "ArrayItemBytes",
                    "DecodeStringBytes"):
         json_src = (NIFE_REPO / "lib" / "Json.nife").read_text(encoding="utf-8")
@@ -232,6 +241,17 @@ def check_ui_assets(work: Path) -> None:
     for node_id in ("comp-compiler", "comp-lib-0", "comp-lib-47"):
         if elements[node_id].tag != "checkbox":
             raise AssertionError(f"{node_id} must be a checkbox")
+    for node_id in ("comp-group-tools", "comp-group-std-1", "comp-group-lib-0", "comp-group-lib-47"):
+        if elements[node_id].tag != "button":
+            raise AssertionError(f"{node_id} must be a group toggle button")
+        if elements[node_id].attrib.get("action") != "toggle-group":
+            raise AssertionError(f"{node_id} must use the toggle-group action")
+        if "hidden" not in elements[node_id].attrib.get("class", "").split():
+            raise AssertionError(f"{node_id} must start hidden")
+    if elements["comp-group-libs"].tag != "text":
+        raise AssertionError("comp-group-libs must remain a section heading")
+    if "hidden" not in elements["comp-group-libs"].attrib.get("class", "").split():
+        raise AssertionError("comp-group-libs must start hidden")
     if elements["component-filter"].tag != "input":
         raise AssertionError("component-filter must be an input")
     if elements["component-filter"].attrib.get("type") != "search":
@@ -247,6 +267,8 @@ def check_ui_assets(work: Path) -> None:
         raise AssertionError("app.ui.css must include light theme variable overrides")
     if ".filter-input" not in css:
         raise AssertionError("app.ui.css must style .filter-input")
+    if ".group-action" not in css or ".component-subgroup" not in css:
+        raise AssertionError("app.ui.css must style category heading toggles")
     preview = work / "ui-preview"
     run([sys.executable, NIFE_REPO / "tools" / "neat" / "neat.py", "build", xml_path,
          "--css", css_path, "-o", preview], timeout=60)
@@ -283,15 +305,21 @@ def check_native_doc_probe(work: Path) -> None:
         '  if (!doc->root || doc->root->rect.w != 1200 || doc->root->rect.h != 780) return 2;\n'
         '  if (argc > 3 && doc->root->style.bg != argv[3]) return 6;\n'
         '  const char *ids[] = {"release-list", "release-0", "release-slot-0", "comp-compiler",\n'
-        '    "comp-lib-0", "comp-lib-47", "component-filter", "progress", "install", "banner"};\n'
-        '  for (int i = 0; i < 10; ++i) if (!neatu::findById(*doc, ids[i])) {\n'
+        '    "comp-lib-0", "comp-lib-47", "comp-group-tools", "comp-group-libs",\n'
+        '    "comp-group-std-1", "comp-group-lib-0", "comp-group-lib-47",\n'
+        '    "component-filter", "progress", "install", "banner"};\n'
+        '  for (int i = 0; i < 15; ++i) if (!neatu::findById(*doc, ids[i])) {\n'
         '    std::fprintf(stderr, "missing id %s\\n", ids[i]); return 3;\n'
         '  }\n'
         '  auto *releaseSlot = neatu::findById(*doc, "release-slot-0");\n'
         '  auto *standard = neatu::findById(*doc, "comp-slot-compiler");\n'
         '  auto *library = neatu::findById(*doc, "comp-slot-lib-0");\n'
+        '  auto *toolsGroup = neatu::findById(*doc, "comp-group-tools");\n'
+        '  auto *libsGroup = neatu::findById(*doc, "comp-group-libs");\n'
+        '  auto *libGroup = neatu::findById(*doc, "comp-group-lib-0");\n'
         '  auto *banner = neatu::findById(*doc, "banner");\n'
         '  if (!releaseSlot->style.hidden || standard->style.hidden || !library->style.hidden ||\n'
+        '      !toolsGroup->style.hidden || !libsGroup->style.hidden || !libGroup->style.hidden ||\n'
         '      !banner->style.hidden) return 4;\n'
         '  if (neatu::findById(*doc, "progress")->style.min_h <= 0) return 5;\n'
         '  auto *releaseButton = neatu::findById(*doc, "release-0");\n'
@@ -300,7 +328,8 @@ def check_native_doc_probe(work: Path) -> None:
         '  if (!libraryCheck || !libraryCheck->parent || libraryCheck->parent->id != "comp-slot-lib-0") return 8;\n'
         '  auto *standardCheck = neatu::findById(*doc, "comp-compiler");\n'
         '  if (!standardCheck || !standardCheck->parent || standardCheck->parent->id != "comp-slot-compiler") return 9;\n'
-        '  for (const char *id : {"release-slot-0", "comp-slot-lib-0", "uninstall", "repair", "set-default", "progress"}) {\n'
+        '  for (const char *id : {"release-slot-0", "comp-slot-lib-0", "comp-group-tools",\n'
+        '      "comp-group-libs", "comp-group-lib-0", "uninstall", "repair", "set-default", "progress"}) {\n'
         '    auto *node = neatu::findById(*doc, id);\n'
         '    node->has_hidden_override = true; node->hidden_override = false;\n'
         '  }\n'
