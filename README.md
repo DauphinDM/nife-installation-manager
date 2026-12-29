@@ -1,121 +1,98 @@
 # Nife Installation Manager
 
-One desktop manager for installing, updating, repairing, and removing Nife
-toolchains and component sets from GitHub Releases. The same native Neat UI
-runs on Linux (GTK 3) and Windows (Win32) without an embedded browser or asset
-pack.
+<p align="center">
+  <a href="https://github.com/DauphinDM/nife-installation-manager/releases/latest"><img src="https://img.shields.io/github/v/release/DauphinDM/nife-installation-manager?style=for-the-badge&logo=github&label=release" alt="Latest release"></a>
+  <a href="https://github.com/DauphinDM/nife-installation-manager/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/DauphinDM/nife-installation-manager/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI status"></a>
+  <a href="https://github.com/DauphinDM/nife-installation-manager/releases"><img src="https://img.shields.io/github/downloads/DauphinDM/nife-installation-manager/total?style=for-the-badge&logo=github&label=downloads" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/platform-Linux%20x64%20%7C%20Windows%20x64-35b9ff?style=for-the-badge&logo=linux&logoColor=white" alt="Linux x64 and Windows x64">
+  <a href="https://github.com/DauphinDM/nife"><img src="https://img.shields.io/badge/UI-Neat%20native-35b9ff?style=for-the-badge" alt="Native Neat UI"></a>
+</p>
 
-This project is independent of the core Nife language repository. It consumes
-a Nife checkout/toolchain to build its UI, but it is not built or packaged by
-Nife release workflows.
+A small native desktop app for installing, updating, repairing, and removing
+Nife toolchains. It reads releases, component catalogs, and archives live from
+[DauphinDM/nife](https://github.com/DauphinDM/nife) on GitHub — no Nife builds
+are bundled. The interface uses Nife's Neat toolkit: GTK 3 on Linux, Win32 on
+Windows, with no browser engine.
 
-## Screenshots
-
-| Dark theme | Light theme |
+| Dark | Light |
 | --- | --- |
-| ![Nife Installation Manager dark theme](docs/screenshots/manager-dark.png) | ![Nife Installation Manager light theme](docs/screenshots/manager-light.png) |
+| ![Nife Installation Manager, dark theme](docs/screenshots/manager-dark.png) | ![Nife Installation Manager, light theme](docs/screenshots/manager-light.png) |
 
-Screenshots use fixture release metadata and a temporary install root so no
-local user data is shown. See [docs/screenshots/README.md](docs/screenshots/README.md),
-[docs/design-references.md](docs/design-references.md), and [docs/ui-design.md](docs/ui-design.md).
+## Download
 
-## Releases
+Grab the latest files from [Releases](https://github.com/DauphinDM/nife-installation-manager/releases/latest):
 
-Tagged releases (`vX.Y.Z`) attach a portable Linux app directory tarball, a
-Linux AppImage, a Windows manager ZIP, a Windows setup executable, and
-`SHA256SUMS`. Release steps live in [RELEASE_GUIDE.md](RELEASE_GUIDE.md).
+| Platform | Recommended | Portable |
+| --- | --- | --- |
+| Linux x64 (GTK 3) | `Nife-Installation-Manager-<version>-x86_64.AppImage` | `nife-installation-manager-<version>-linux-x64.tar.gz` |
+| Windows x64 | `Nife-Installation-Manager-Setup-<version>.exe` | `Nife-Installation-Manager-<version>-windows-x64.zip` |
 
-## Components
+Every release also carries `SHA256SUMS`. The Windows setup installs per-user
+and includes an uninstaller.
 
-- `manager/`: the single Installation Manager UI, state machine, and assets:
-  Neat XML/CSS (`app.ui.xml`, `app.ui.css`), `src/main.nife`,
-  `src/manager_core.nife`, and the blocky blue Nife mark (`icon.png`,
-  `icon.svg`).
-- `native/installer/`: Linux `libnifeinstall.so` helper (downloads, digest
-  verification, extraction, transactional install/repair/remove/default).
-- `packaging/windows/manager_core.cpp`: Windows `nifeinstall.dll` helper and
-  CLI core; `manager_main.cpp` is the small `NifeInstallationManager.exe`
-  wrapper that launches the native manager.
-- `packaging/linux/build_manager.py`: builds the portable Linux app directory
-  and optional AppImage from `manager/`.
-- `packaging/windows/build_manager.py` + `build_setup.py`: builds the native
-  Windows manager (`NifeManagerApp.exe`), wrapper/CLI (`NifeInstallationManager.exe`),
-  helpers (`neatui.dll`, `nifeinstall.dll`), UI assets, and
-  `NifeInstallationManagerSetup.exe`.
-- `tests/`: Linux helper fixtures, native manager UI/packaging tests, Windows
-  Wine lifecycle/setup checks, and native Windows UI smoke.
+## Features
 
-## Requirements
-
-- A sibling Nife checkout (default `../nife`, or `--nife-dir DIR`/`NIFE_REPO`).
-- Linux: CMake, C++20 compiler, `pkg-config`, GTK 3 development packages,
-  WebKitGTK 4.1 development packages for the Nife helper build, `libcurl`,
-  `libarchive`, GLib, and `json-c`.
-- Windows manager build: MinGW-w64 (`x86_64-w64-mingw32-g++`, `windres`,
-  `strip`), Wine for lifecycle tests, and Linux `cmake` for the cross-built
-  Nife compiler/`neatui.dll`.
-- Tests use Python 3; `tests/manager.py` also uses the Nife compiler and Neat
-  helper from the Nife build tree.
+- **Releases rail** — every published Nife release, marked `Default` or
+  `Installed`, with a short plain-text summary and notes.
+- **Component picker** — toolchain parts and libraries with descriptions, live
+  search, `Select all` / `Clear all`, and a selected count.
+- **Only valid actions** — `Install` / `Apply changes`, `Set default`,
+  `Repair`, and a two-click `Uninstall` appear only when they apply.
+- **Safe installs** — downloads are checked against GitHub's SHA-256 digests and
+  installed transactionally; repair and remove keep local changes.
+- **Live status** — progress while an operation runs, and a dismissible banner
+  for errors.
+- **Dark and light** — square, blocky layout with the blue Nife mark and
+  readable release notes flattened from Markdown.
 
 ## Build
 
-Build the Linux helper and Nife tools (example paths):
+Needs a sibling Nife checkout (`../nife`) and its build tools.
 
 ```sh
-# Linux installer helper from this repository
+# Nife tools: compiler + Neat helpers
+cmake -S ../nife -B ../nife/build -DCMAKE_BUILD_TYPE=Release -DNIFE_WEBFRAME_REQUIRE_WEBKITGTK=ON
+cmake --build ../nife/build --target nifec neatui nifeweb_windows --parallel
+
+# This repo's Linux installer helper
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --target nifeinstall --parallel
 
-# Nife checkout: compiler and Neat helper
-cmake -S ../nife -B ../nife/build -DCMAKE_BUILD_TYPE=Release \
-  -DNIFE_WEBFRAME_REQUIRE_WEBKITGTK=ON
-cmake --build ../nife/build --target nifec neatui --parallel
-```
+# Linux app directory (+ optional AppImage)
+python3 packaging/linux/build_manager.py --nife-dir ../nife --build-dir ../nife/build --helper-build-dir build
 
-Linux manager app directory (optional `--appimage OUT --appimagetool TOOL`):
-
-```sh
-python3 packaging/linux/build_manager.py \
-  --nife-dir ../nife --build-dir ../nife/build --helper-build-dir build
-```
-
-Windows manager and setup (from Linux with MinGW + Wine):
-
-```sh
+# Windows manager + setup (MinGW + Wine on Linux)
 python3 packaging/windows/build_manager.py --nife-dir ../nife --build-dir ../nife/build
-python3 tests/windows_manager.py \
-  --manager dist/windows/NifeInstallationManager.exe \
-  --setup dist/windows/NifeInstallationManagerSetup.exe
 ```
 
-The Windows builder uses a prebuilt Nife build directory if supplied (expects
-`nifec` and `share/nife/native/windows-x64/neatui.dll`). Otherwise it
-configures/builds the cross Windows `neatui.dll` under its temporary work
-directory.
-
-## Tests
+## Test
 
 ```sh
 python3 tests/installation_manager_linux.py --lib build/share/nife/native/linux-x64/libnifeinstall.so
-python3 tests/manager.py \
-  --nife-dir ../nife --build-dir ../nife/build --helper-build-dir build
-python3 tests/windows_manager.py \
-  --manager dist/windows/NifeInstallationManager.exe \
-  --setup dist/windows/NifeInstallationManagerSetup.exe
+python3 tests/manager.py --nife-dir ../nife --build-dir ../nife/build --helper-build-dir build
+python3 tests/windows_manager.py --manager dist/windows/NifeInstallationManager.exe --setup dist/windows/NifeInstallationManagerSetup.exe
 ```
 
-`tests/manager.py` combines `libneatui.so` from the Nife build with
-`libnifeinstall.so` from this repo. GUI runtime checks use isolated `xvfb-run`
-when available and skip otherwise; CI also runs a native Windows UI smoke
-against the same Neat manager.
+## Docs
+
+| Document | Covers |
+| --- | --- |
+| [RELEASE_GUIDE.md](RELEASE_GUIDE.md) | Versioning, artifact names, build and publish steps, verification. |
+| [manager/README.md](manager/README.md) | App structure, stable ids/actions, state rules, UI host commands. |
+| [docs/ui-design.md](docs/ui-design.md) | Visual rules and the sizes/states to check after UI changes. |
+| [docs/design-references.md](docs/design-references.md) | References behind the layout and interactions. |
+| [docs/screenshots/README.md](docs/screenshots/README.md) | Screenshot notes. |
 
 ## Notes and limits
 
-- Manager state/protocol, component filtering/selection, release slots (8),
-  and library slots (48) are documented in `manager/README.md`.
-- Linux and Windows use the same manager sources and UI; each platform has its
-  own `nifeinstall` helper implementation.
-- No in-app cancellation: the helper ABI has no cancel command. Closing the
-  window stops the helper and cancels downloads/extraction best-effort.
-- See `plans/single-manager.md` and `docs/design-references.md` for the
-  consolidation design and UX references.
+- Linux builds need GTK 3 on the target system; Windows builds are 64-bit.
+  Builds are not code-signed.
+- Listing and downloading releases needs access to `github.com` and
+  `api.github.com`.
+- No in-app cancel: close the window to stop an operation.
+- Shows up to 8 releases and 48 libraries.
+
+Source layout: `manager/` (UI and state), `native/installer/` (Linux helper),
+`packaging/` (Linux and Windows builders), `tests/`.
+
+Screenshots use fixture release metadata and a temporary install root.
