@@ -577,6 +577,10 @@ public bool HasPending(in State s) {
     return false;
 }
 
+public bool ComponentsLocked(in State s) {
+    return HasPending(s) || s.CatalogState != CatalogReady;
+}
+
 public bool HasPendingKind(in State s, i32 kind) {
     mut i32 i = 0;
     while (i < MaxPending) {
@@ -1087,6 +1091,33 @@ public bool AppendGroupHeadingId(ref buffer out, ref i32 pos, i32 slot) {
     }
     if (!AppendText(ref out, ref pos, "comp-group-lib-")) { return false; }
     return AppendInt(ref out, ref pos, slot - StandardSlots);
+}
+
+public bool ParseGroupHeadingSlotId(in buffer msg, Span id, ref i32 slot) {
+    if (!SpanIsString(in msg, id)) { return false; }
+    if (SpanStringEquals(in msg, id, "comp-group-tools")) { slot = 0; return true; }
+    bool standard = SpanStringStartsWith(in msg, id, "comp-group-std-");
+    bool library = SpanStringStartsWith(in msg, id, "comp-group-lib-");
+    if (!standard && !library) { return false; }
+    i32 contentLength = id.Length - 2;
+    i32 start = 15;
+    if (contentLength <= start || contentLength - start > 2) { return false; }
+    mut i32 value = 0;
+    mut i32 index = start;
+    while (index < contentLength) {
+        i32 byte = msg[id.Offset + 1 + index];
+        if (byte < 48 || byte > 57) { return false; }
+        value = value * 10 + (byte - 48);
+        index += 1;
+    }
+    if (standard) {
+        if (value < 1 || value >= StandardSlots) { return false; }
+        slot = value;
+        return true;
+    }
+    if (value < 0 || value >= LibrarySlots) { return false; }
+    slot = StandardSlots + value;
+    return true;
 }
 
 public i32 BuildRequestSimple(ref buffer out, i32 id, str command) {

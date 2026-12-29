@@ -571,7 +571,7 @@ private void RenderLocation(u64 host, in MC.State s, in buffer snapshotDoc, ref 
 }
 
 private void RenderComponentLocks(u64 host, in MC.State s, ref buffer cmd) {
-    bool locked = MC.HasPending(s) || s.CatalogState != MC.CatalogReady;
+    bool locked = MC.ComponentsLocked(s);
     mut i32 i = 0;
     while (i < MC.MaxComponents) {
         if (s.Components[i].Valid) {
@@ -1086,32 +1086,6 @@ private bool ParseComponentSlotId(in buffer msg, MC.Span id, ref i32 slot) {
     return true;
 }
 
-private bool ParseGroupHeadingSlotId(in buffer msg, MC.Span id, ref i32 slot) {
-    if (MC.SpanStringEquals(in msg, id, "comp-group-tools")) { slot = 0; return true; }
-    bool standard = MC.SpanStringStartsWith(in msg, id, "comp-group-std-");
-    bool library = MC.SpanStringStartsWith(in msg, id, "comp-group-lib-");
-    if (!standard && !library) { return false; }
-    i32 contentLength = id.Length - 2;
-    i32 start = 15;
-    if (contentLength <= start || contentLength - start > 2) { return false; }
-    mut i32 value = 0;
-    mut i32 index = start;
-    while (index < contentLength) {
-        i32 byte = msg[id.Offset + 1 + index];
-        if (byte < 48 || byte > 57) { return false; }
-        value = value * 10 + (byte - 48);
-        index += 1;
-    }
-    if (standard) {
-        if (value < 1 || value >= MC.StandardSlots) { return false; }
-        slot = value;
-        return true;
-    }
-    if (value < 0 || value >= MC.LibrarySlots) { return false; }
-    slot = MC.StandardSlots + value;
-    return true;
-}
-
 private void HandleUiMessage(u64 host, u64 helper, ref MC.State s, in buffer msg, i32 msgLength,
                              in buffer releasesDoc, in buffer snapshotDoc, in buffer catalogDoc,
                              ref buffer requestBuf, ref buffer cmd, ref buffer token, ref buffer decoded) {
@@ -1177,7 +1151,7 @@ private void HandleUiMessage(u64 host, u64 helper, ref MC.State s, in buffer msg
         if (MC.SpanStringEquals(in msg, actionSpan, "toggle-group")) {
             if (!hasId) { return; }
             mut i32 groupSlot = -1;
-            if (!ParseGroupHeadingSlotId(in msg, idSpan, ref groupSlot)) { return; }
+            if (!MC.ParseGroupHeadingSlotId(in msg, idSpan, ref groupSlot)) { return; }
             MC.DisarmUninstall(ref s);
             if (MC.ToggleComponentGroup(ref s, in catalogDoc, groupSlot)) {
                 RenderComponents(host, ref s, in catalogDoc, ref cmd, ref token);

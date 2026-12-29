@@ -238,6 +238,7 @@ struct Component {
 
 struct Catalog {
     std::map<string, Component> components;
+    std::vector<string> componentOrder;
     Names files;
     bool legacy = false;
 
@@ -254,25 +255,37 @@ struct Catalog {
         if (info["baseVersion"].text() != "0.4.0")
             components["engine"] = {"Engine", "Engine sources", "Extras", {}};
         legacy = data.empty();
+        std::vector<string> libraryOrder;
         if (legacy) {
             components["libraries"] = {"Libraries", "All libraries", "Libraries", {}};
-            return;
+        } else {
+            static const std::regex identifier("[A-Za-z_][A-Za-z_0-9]*");
+            auto libraries = Json::parse(data).items();
+            check(!libraries.empty() && libraries.size() <= 512, "Invalid library catalog");
+            for (auto &lib : libraries) {
+                auto name = lib["name"].text();
+                string id = "lib-" + lowerAscii(name);
+                check(name.size() <= 128 && std::regex_match(name, identifier) && !components.contains(id),
+                      "Invalid or duplicate library name in catalog");
+                auto &component = components[id];
+                component = {name, lib["description"].text(), lib["group"].text(), {}};
+                if (lib["requires"].value)
+                    for (auto &dep : lib["requires"].items())
+                        component.dependencies.insert("lib-" + lowerAscii(dep.text()));
+                files.insert("share/nife/lib/" + name + ".nife");
+                libraryOrder.push_back(id);
+            }
         }
-        static const std::regex identifier("[A-Za-z_][A-Za-z_0-9]*");
-        auto libraries = Json::parse(data).items();
-        check(!libraries.empty() && libraries.size() <= 512, "Invalid library catalog");
-        for (auto &lib : libraries) {
-            auto name = lib["name"].text();
-            string id = "lib-" + lowerAscii(name);
-            check(name.size() <= 128 && std::regex_match(name, identifier) && !components.contains(id),
-                  "Invalid or duplicate library name in catalog");
-            auto &component = components[id];
-            component = {name, lib["description"].text(), lib["group"].text(), {}};
-            if (lib["requires"].value)
-                for (auto &dep : lib["requires"].items())
-                    component.dependencies.insert("lib-" + lowerAscii(dep.text()));
-            files.insert("share/nife/lib/" + name + ".nife");
+        componentOrder.push_back("compiler");
+        if (legacy) {
+            componentOrder.push_back("libraries");
+        } else {
+            componentOrder.insert(componentOrder.end(), libraryOrder.begin(), libraryOrder.end());
         }
+        componentOrder.push_back("examples");
+        if (components.contains("engine")) componentOrder.push_back("engine");
+        componentOrder.push_back("docs");
+        check(componentOrder.size() == components.size(), "Invalid catalog component order");
         for (auto &[id, component] : components)
             for (auto &dep : component.dependencies)
                 check(components.contains(dep), "Missing library dependency: " + dep);
@@ -280,9 +293,11 @@ struct Catalog {
 
     Json describe(const string &version, const Names &installed) const {
         Json items = Json::array();
-        for (auto &[id, c] : components)
+        for (const auto &id : componentOrder) {
+            const auto &c = components.at(id);
             items.add({{"id", id}, {"name", c.name}, {"description", c.description}, {"group", c.group},
                        {"requires", names(c.dependencies)}, {"installed", installed.contains(id)}});
+        }
         return {{"version", version}, {"legacy", legacy}, {"components", items}};
     }
 

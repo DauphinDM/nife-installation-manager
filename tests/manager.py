@@ -202,6 +202,26 @@ def check_sources() -> None:
         raise AssertionError("visibility commands must not target controls instead of hidden slot containers")
     if "AppendGroupHeadingId" not in main_src or "ToggleComponentGroup" not in main_src or '"toggle-group"' not in main_src:
         raise AssertionError("main.nife must wire category heading visibility and toggle-group actions")
+    if "MC.ParseGroupHeadingSlotId" not in main_src:
+        raise AssertionError("main.nife must parse category heading ids through manager_core")
+    lock_start = main_src.find("private void RenderComponentLocks")
+    lock_end = main_src.find("private void RenderReleaseLocks", lock_start)
+    if lock_start < 0 or lock_end <= lock_start:
+        raise AssertionError("main.nife component lock renderer not found")
+    lock_block = main_src[lock_start:lock_end]
+    if "SendDisableGroupHeading" not in lock_block or "MC.ComponentsLocked" not in lock_block:
+        raise AssertionError("component lock rendering must gate category heading buttons through ComponentsLocked")
+    vis_fn_start = main_src.find("private void UpdateComponentVisibility")
+    vis_fn_end = main_src.find("private void ShowBannerToken", vis_fn_start)
+    if vis_fn_start < 0 or vis_fn_end <= vis_fn_start:
+        raise AssertionError("main.nife component visibility renderer not found")
+    vis_fn = main_src[vis_fn_start:vis_fn_end]
+    if "IsFirstVisibleInGroup" not in vis_fn or "AppendGroupHeadingVisibilityItem" not in vis_fn:
+        raise AssertionError("component visibility must show the first visible heading per category")
+    for helper in ("ParseGroupHeadingSlotId", "ComponentsLocked", "IsFirstVisibleInGroup",
+                   "ToggleComponentGroup"):
+        if f"public bool {helper}(" not in core_src:
+            raise AssertionError(f"manager_core.nife is missing {helper}")
     for helper in ("IsValidRange", "TryGetField", "ArrayLengthBytes", "ArrayItemBytes",
                    "DecodeStringBytes"):
         json_src = (NIFE_REPO / "lib" / "Json.nife").read_text(encoding="utf-8")
@@ -375,6 +395,12 @@ int main() {
   if (c.ids.size() != 1 || c.ids[0] != "ok") return 10;
   if (!neatu::parseHostCommand("{\"neat\":\"value\",\"id\":\"comp-compiler\",\"checked\":true,\"disabled\":false}", c)) return 11;
   if (!c.has_checked || !c.checked || !c.has_disabled || c.disabled) return 12;
+  if (!neatu::parseHostCommand("{\"neat\":\"update\",\"id\":\"comp-group-lib-47\",\"text\":\"Math - 1 of 5 selected\"}", c)) return 13;
+  if (c.kind != "update" || !c.has_text || c.text != "Math - 1 of 5 selected") return 14;
+  if (!neatu::parseHostCommand("{\"neat\":\"value\",\"id\":\"comp-group-tools\",\"disabled\":true}", c)) return 15;
+  if (c.kind != "value" || !c.has_disabled || !c.disabled) return 16;
+  if (!neatu::parseHostCommand("{\"neat\":\"visible\",\"visible\":false,\"ids\":[\"comp-group-libs\",\"comp-group-tools\",\"comp-group-lib-47\"]}", c)) return 17;
+  if (c.kind != "visible" || c.visible || c.ids.size() != 3 || c.ids[2] != "comp-group-lib-47") return 18;
   std::printf("host-command-probe: ok\n");
   return 0;
 }
@@ -553,11 +579,20 @@ def check_helper_fixtures(helper: Path, work: Path) -> None:
                         if key not in releases:
                             raise AssertionError(f"fixture release missing: {key}")
                     catalog = request("catalog", mod.STABLE)
+                    order = [item["id"] for item in catalog["components"]]
+                    if order != ["compiler", "lib-vector", "lib-math", "examples", "engine", "docs"]:
+                        raise AssertionError(f"catalog order not preserved: {order}")
                     components = {item["id"]: item for item in catalog["components"]}
                     if catalog["legacy"] or "lib-vector" not in components:
                         raise AssertionError("unexpected stable catalog")
+                    if components["lib-vector"]["group"] != "Geometry" or components["lib-math"]["group"] != "Math":
+                        raise AssertionError("catalog groups not preserved in order")
                     if "lib-math" not in components["lib-vector"]["requires"]:
                         raise AssertionError("fixture dependency missing in catalog")
+                    legacy_catalog = request("catalog", mod.LEGACY)
+                    legacy_order = [item["id"] for item in legacy_catalog["components"]]
+                    if legacy_order != ["compiler", "libraries", "examples", "docs"]:
+                        raise AssertionError(f"legacy catalog order mismatch: {legacy_order}")
                     snapshot = request("install", mod.STABLE, components=["compiler", "lib-vector"])
                     installed = {item["id"]: item for item in snapshot["installed"]}
                     if mod.STABLE not in installed:
