@@ -156,6 +156,8 @@ def build(output: Path, work: Path, version: str, nife_root: Path, build_dir: Pa
             if not source.is_file() or source.stat().st_size == 0:
                 raise SystemExit(f"missing manager asset: {source}")
         output.parent.mkdir(parents=True, exist_ok=True)
+        # Safety net for Nife builds that did not strip the Windows Neat helper.
+        run([strip, "--strip-unneeded", str(app / "neatui.dll")], "strip Windows Neat helper")
         for name in ("NifeManagerApp.exe", *UI_DLLS):
             copy_file(app / name, output.parent / name)
         for name in assets:
@@ -186,8 +188,12 @@ def main() -> int:
         nife_root = nife_repo(args)
         build(args.output.resolve(), work, args.version, nife_root,
               args.build_dir.resolve() if args.build_dir else None)
+        sys.path.insert(0, str(SCRIPT))
+        from fetch_miniz import fetch_miniz
+        miniz = fetch_miniz(work)
         run([sys.executable, str(SCRIPT / "build_setup.py"), "--manager", str(args.output.resolve()),
-             "--output", str(args.setup_output.resolve()), "--version", args.version], "build setup")
+             "--output", str(args.setup_output.resolve()), "--version", args.version,
+             "--miniz-dir", str(miniz)], "build setup")
         print(f"Built {args.output.resolve()}")
         print(f"Built {args.setup_output.resolve()}")
         return 0

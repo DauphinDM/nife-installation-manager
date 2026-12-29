@@ -26,6 +26,8 @@
 #include <shlguid.h>
 #include <objbase.h>
 #include <commctrl.h>
+#include <miniz.h>
+#include "setup_payload.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -973,6 +975,7 @@ bool perform_install(const Options& options, const std::wstring& dir, bool allUs
     }
     uint64_t payload_size = 0;
     int id = IDR_MANAGER;
+    int index = 0;
     for (const auto* name : kPayloadNames) {
         const auto path = join_path(normalized, name);
         HRSRC resource = FindResourceW(nullptr, MAKEINTRESOURCEW(id), RT_RCDATA);
@@ -980,13 +983,19 @@ bool perform_install(const Options& options, const std::wstring& dir, bool allUs
         HGLOBAL loaded = resource ? LoadResource(nullptr, resource) : nullptr;
         const DWORD size = resource ? SizeofResource(nullptr, resource) : 0;
         const void* data = loaded ? LockResource(loaded) : nullptr;
-        if (!data || !size) err = L"Missing setup resource: " + path;
-        if (!data || !size || !write_file_bytes(path, data, size, err)) {
+        constexpr size_t kPayloadCount = sizeof(kPayloadSizes) / sizeof(kPayloadSizes[0]);
+        const size_t expected = static_cast<size_t>(index) < kPayloadCount ? kPayloadSizes[index] : 0;
+        std::vector<char> unpacked(expected);
+        const bool unpacked_ok = data && size && expected &&
+            tinfl_decompress_mem_to_mem(unpacked.data(), unpacked.size(), data, size, 0) == unpacked.size();
+        if (!unpacked_ok) err = L"Invalid setup payload: " + path;
+        if (!unpacked_ok || !write_file_bytes(path, unpacked.data(), unpacked.size(), err)) {
             rollback();
             return false;
         }
-        payload_size += size;
+        payload_size += unpacked.size();
         written.push_back(path);
+        ++index;
     }
 
     report_progress(notify, 55, L"Installing uninstaller...");

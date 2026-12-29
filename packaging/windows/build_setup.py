@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -86,7 +87,24 @@ def check_inputs(manager: Path, icon: Path, version: str) -> None:
                 raise BuildError(f"invalid x64 PE file: {path}")
 
 
-def generate_resources(gen_dir: Path, manager: Path, icon: Path, version: str) -> Path:
+def compress_payload(gen_dir: Path, payloads: list[Path]) -> tuple[list[Path], list[int]]:
+    out_dir = gen_dir / "payload"
+    out_dir.mkdir()
+    compressed: list[Path] = []
+    sizes: list[int] = []
+    for index, source in enumerate(payloads):
+        raw = source.read_bytes()
+        sizes.append(len(raw))
+        packed = zlib.compressobj(9, zlib.DEFLATED, -15)
+        data = packed.compress(raw) + packed.flush()
+        target = out_dir / f"{index}.deflate"
+        target.write_bytes(data)
+        compressed.append(target)
+    return compressed, sizes
+
+
+def generate_resources(gen_dir: Path, manager: Path, icon: Path, version: str,
+                       packed: list[Path], sizes: list[int]) -> Path:
     parts = version.split(".")
     ver_tuple = ",".join(parts + ["0"])
     manifest_text = (SCRIPT_DIR / "setup.manifest").read_text(encoding="utf-8")
@@ -100,15 +118,19 @@ def generate_resources(gen_dir: Path, manager: Path, icon: Path, version: str) -
         raise BuildError("setup.manifest is missing the Nife.InstallationManagerSetup assemblyIdentity version")
     manifest_path = gen_dir / "setup.manifest"
     manifest_path.write_text(manifest_text, encoding="utf-8")
+    if len(packed) != 1 + len(SIDECARS) or len(sizes) != len(packed):
+        raise BuildError("setup payload list does not match its resource ids")
+    header = "// Generated payload sizes; raw DEFLATE resources follow kPayloadNames order.\n"
+    header += "constexpr unsigned int kPayloadSizes[] = {" + ", ".join(str(size) for size in sizes) + "};\n"
+    (gen_dir / "setup_payload.h").write_text(header, encoding="ascii")
     sidecars = "\n".join(
-        f'{index} RCDATA "{rc_path(manager.parent / name)}"'
-        for index, name in enumerate(SIDECARS, 101)
+        f'{101 + index} RCDATA "{rc_path(path)}"' for index, path in enumerate(packed[1:])
     )
     rc = f'''#include <windows.h>
 
 1 ICON "{rc_path(icon)}"
 1 24 "{rc_path(manifest_path)}"
-100 RCDATA "{rc_path(manager)}"
+100 RCDATA "{rc_path(packed[0])}"
 {sidecars}
 
 1 VERSIONINFO
@@ -164,7 +186,16 @@ def build(args: argparse.Namespace) -> Path:
     try:
         gen_dir = temp_root / "gen"
         gen_dir.mkdir()
-        rc_file = generate_resources(gen_dir, manager, icon, version)
+        packed, sizes = compress_payload(gen_dir, payloads)
+        packed_size = sum(path.stat().st_size for path in packed)
+        rc_file = generate_resources(gen_dir, manager, icon, version, packed, sizes)
+        miniz = Path(args.miniz_dir).resolve() if args.miniz_dir else None
+        if miniz is None:
+            sys.path.insert(0, str(SCRIPT_DIR))
+            from fetch_miniz import fetch_miniz
+            miniz = fetch_miniz(temp_root)
+        if not (miniz / "miniz.h").is_file() or not (miniz / "miniz_tinfl.c").is_file():
+            raise BuildError(f"miniz headers not found in {miniz}")
 
         obj_dir = temp_root / "obj"
         obj_dir.mkdir()
@@ -177,6 +208,7 @@ def build(args: argparse.Namespace) -> Path:
             "-municode", "-mwindows", "-static", "-static-libgcc", "-static-libstdc++",
             "-DUNICODE", "-D_UNICODE", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX",
             "-D_WIN32_WINNT=0x0601", version_define,
+            "-I", str(gen_dir), "-I", str(miniz),
             "-c", str(SCRIPT_DIR / "setup.cpp"), "-o", str(app_obj),
         ], verbose=args.verbose, what="compile setup.cpp")
         run([
@@ -189,10 +221,11 @@ def build(args: argparse.Namespace) -> Path:
             "x86_64-w64-mingw32-g++", "-municode", "-mwindows",
             "-static", "-static-libgcc", "-static-libstdc++",
             "-o", str(tmp_exe), str(app_obj), str(res_obj),
+            str(miniz / "miniz.c"), str(miniz / "miniz_tinfl.c"),
             "-lshell32", "-lole32", "-ladvapi32", "-luser32", "-lgdi32",
             "-lcomctl32", "-luuid",
         ], verbose=args.verbose, what="link NifeInstallationManagerSetup.exe")
-        if not tmp_exe.is_file() or tmp_exe.stat().st_size <= payload_size:
+        if not tmp_exe.is_file() or tmp_exe.stat().st_size <= packed_size:
             raise BuildError("NifeInstallationManagerSetup.exe was not produced correctly")
         run(["x86_64-w64-mingw32-strip", "--strip-all", str(tmp_exe)],
             verbose=args.verbose, what="strip NifeInstallationManagerSetup.exe")
@@ -210,7 +243,7 @@ def build(args: argparse.Namespace) -> Path:
             raise
         print(f"Built {output}")
         print(f"  version: {version}, setup: {output.stat().st_size} bytes, "
-              f"manager payload: {payload_size} bytes")
+              f"manager payload: {payload_size} bytes ({packed_size} compressed)")
         return output
     finally:
         if args.keep_temp:
@@ -229,6 +262,8 @@ def main() -> int:
                         help="setup/manager version (default: repository VERSION)")
     parser.add_argument("--icon", default=str(SCRIPT_DIR / "nife.ico"),
                         help="icon file (default: packaging/windows/nife.ico)")
+    parser.add_argument("--miniz-dir", default=None,
+                        help="miniz source directory (default: fetch into the build workspace)")
     parser.add_argument("--verbose", action="store_true", help="print commands and tool output")
     parser.add_argument("--keep-temp", action="store_true", help="keep temporary build files")
     args = parser.parse_args()

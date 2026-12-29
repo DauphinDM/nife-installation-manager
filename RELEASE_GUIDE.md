@@ -112,7 +112,9 @@ Run from the repository root after CI on `main` is green.
 
    The zip holds those seven files at its root. `tests/windows_manager.py`
    expects `NifeInstallationManager.exe` and its sibling files in one
-   directory, which the build output directory already is.
+   directory, which the build output directory already is. The setup embeds
+   its payload raw-DEFLATE compressed, and `neatui.dll` is stripped by Nife's
+   build (and again by the manager packager if needed).
 
 6. **Checksums.**
 
