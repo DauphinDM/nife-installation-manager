@@ -99,11 +99,11 @@ Run from the repository root after CI on `main` is green.
    python3 packaging/windows/build_manager.py \
      --nife-dir ../nife --build-dir ../nife/build --version X.Y.Z \
      --output "$WIN/NifeInstallationManager.exe" \
-     --setup-output dist/release/vX.Y.Z/Nife-Installation-Manager-Setup-X.Y.Z.exe \
+     --setup-output "$WIN/NifeInstallationManagerSetup.exe" \
      --work-dir "$WIN/work"
-   cp "$WIN/NifeInstallationManagerSetup.exe" dist/release/vX.Y.Z/Nife-Installation-Manager-Setup-X.Y.Z.exe
    python3 tests/windows_manager.py --manager "$WIN/NifeInstallationManager.exe" \
-     --setup dist/release/vX.Y.Z/Nife-Installation-Manager-Setup-X.Y.Z.exe
+     --setup "$WIN/NifeInstallationManagerSetup.exe"
+   cp "$WIN/NifeInstallationManagerSetup.exe" dist/release/vX.Y.Z/Nife-Installation-Manager-Setup-X.Y.Z.exe
 
    zip -j -q dist/release/vX.Y.Z/Nife-Installation-Manager-X.Y.Z-windows-x64.zip \
      "$WIN/NifeInstallationManager.exe" "$WIN/NifeManagerApp.exe" "$WIN/nifeinstall.dll" \
