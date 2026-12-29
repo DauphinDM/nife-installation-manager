@@ -9,6 +9,18 @@ a Nife checkout/toolchain to build its UI, but it is not built or packaged by
 Nife release workflows. Release artifacts for Nife no longer include the
 Installation Manager AppImage or Windows manager/setup.
 
+## Screenshots
+
+| Native manager — dark theme | Native manager — light theme |
+| --- | --- |
+| ![Native Nife Installation Manager with dark theme](docs/screenshots/native-manager-dark.png) | ![Native Nife Installation Manager with light theme](docs/screenshots/native-manager-light.png) |
+
+![Legacy WebFrame manager UI](docs/screenshots/legacy-webframe-manager.png)
+
+Screenshots use fixture release metadata and a temporary install root so no
+local user data is shown. More detail lives in
+[docs/screenshots/README.md](docs/screenshots/README.md).
+
 ## Components
 
 - `manager-native/`: native Linux manager built with Nife + Neat (XML/CSS,
