@@ -1,51 +1,52 @@
 /* Nife Installation Manager — dark palette shared with the Windows installer. */
+/* Nife Installation Manager — blocky blue palette for the WebFrame UI. */
 :root {
   color-scheme: dark;
-  --sidebar: #15171d;
-  --sidebar-item: #1b1e26;
-  --sidebar-hover: #21252f;
-  --sidebar-selected: #262c39;
-  --sidebar-selected-border: #454f62;
-  --sidebar-border: #272c37;
+  --sidebar: #0a1019;
+  --sidebar-item: #101b2b;
+  --sidebar-hover: #16253a;
+  --sidebar-selected: #122b47;
+  --sidebar-selected-border: #2b8fd6;
+  --sidebar-border: #1c2c41;
 
-  --main: #1f222a;
-  --card: #262a33;
-  --card-hover: #2e333f;
-  --card-border: #373d4a;
-  --border-soft: #2f343f;
+  --main: #101722;
+  --card: #162131;
+  --card-hover: #1c2c41;
+  --card-border: #29425f;
+  --border-soft: #1c2c41;
 
-  --text: #f4f1ea;
-  --text-secondary: #bec4d1;
-  --text-muted: #98a0b0;
-  --text-disabled: #787f8e;
+  --text: #f2f8ff;
+  --text-secondary: #c3d5e8;
+  --text-muted: #90a8c4;
+  --text-disabled: #6f85a0;
 
-  --accent: #ff8a4c;
-  --accent-hover: #ff9e66;
-  --accent-pressed: #e2713a;
-  --accent-ink: #1d130e;
-  --accent-soft: rgba(255, 138, 76, 0.14);
+  --accent: #35b9ff;
+  --accent-hover: #63cbff;
+  --accent-pressed: #1f9ee8;
+  --accent-ink: #031524;
+  --accent-soft: rgba(53, 185, 255, 0.14);
 
-  --green: #6ad9a2;
-  --green-bg: #1f3a30;
-  --amber: #ffc27a;
-  --amber-bg: #3d301f;
-  --amber-border: #705436;
-  --danger: #f09a93;
-  --danger-bg: #3d2a2d;
-  --danger-border: #634447;
-  --danger-hover: #e88b84;
+  --green: #57d7a0;
+  --green-bg: #10352d;
+  --amber: #f0c36b;
+  --amber-bg: #332b18;
+  --amber-border: #65532b;
+  --danger: #ff9b9b;
+  --danger-bg: #3b1e27;
+  --danger-border: #702f3d;
+  --danger-hover: #ffb4b4;
 
-  --input: #181b22;
-  --input-border: #3d4452;
-  --button: #2b303b;
-  --button-hover: #363c4a;
-  --button-pressed: #242832;
-  --button-border: #404756;
-  --button-disabled: #252933;
-  --button-disabled-border: #373d49;
-  --progress-track: #303540;
-  --neutral-pill: #303540;
-  --shadow: 0 18px 44px rgba(0, 0, 0, 0.34);
+  --input: #0c1522;
+  --input-border: #2a405c;
+  --button: #172a40;
+  --button-hover: #1f3a58;
+  --button-pressed: #132438;
+  --button-border: #2c4868;
+  --button-disabled: #142033;
+  --button-disabled-border: #22364f;
+  --progress-track: #1a2d44;
+  --neutral-pill: #172740;
+  --shadow: 0 18px 44px rgba(0, 10, 24, 0.42);
 
   --font: Inter, "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
@@ -120,7 +121,7 @@ button {
 .brand-mark {
   width: 40px;
   height: 40px;
-  border-radius: 11px;
+  border-radius: 0;
   flex: 0 0 auto;
 }
 
@@ -162,7 +163,7 @@ button {
 .text-btn {
   border: 0;
   padding: 3px 6px;
-  border-radius: 6px;
+  border-radius: 0;
   background: transparent;
   color: var(--accent);
   font-size: 12px;
@@ -199,7 +200,7 @@ button {
   text-align: left;
   padding: 10px 12px 9px;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: 0;
   background: transparent;
   color: var(--text);
   cursor: pointer;
@@ -261,13 +262,13 @@ button {
 }
 
 .release-state.is-default {
-  color: var(--amber);
+  color: var(--accent);
 }
 
 .dot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: 0;
   background: currentColor;
   flex: 0 0 auto;
 }
@@ -359,7 +360,7 @@ h1 {
   gap: 4px;
   padding: 2px 9px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: 0;
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.01em;
@@ -369,9 +370,9 @@ h1 {
 
 .pill-nightly,
 .pill-default {
-  color: var(--amber);
-  background: var(--amber-bg);
-  border-color: var(--amber-border);
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--sidebar-selected-border);
 }
 
 .pill-installed {
@@ -397,8 +398,8 @@ h1 {
   max-height: 132px;
   overflow-y: auto;
   border: 1px solid var(--border-soft);
-  border-radius: 9px;
-  background: rgba(24, 27, 34, 0.55);
+  border-radius: 0;
+  background: rgba(12, 21, 34, 0.72);
   color: var(--text-secondary);
   font-size: 12.5px;
   line-height: 1.5;
@@ -424,7 +425,7 @@ h1 {
   margin-top: 14px;
   padding: 10px 13px;
   border: 1px solid var(--amber-border);
-  border-radius: 9px;
+  border-radius: 0;
   background: var(--amber-bg);
   color: var(--amber);
   font-size: 12.5px;
@@ -463,7 +464,7 @@ h1 {
   max-width: min(460px, calc(100vw - 48px));
   padding: 10px 14px;
   border: 1px solid var(--button-border);
-  border-radius: 9px;
+  border-radius: 0;
   background: var(--sidebar-selected);
   box-shadow: var(--shadow);
   color: var(--text);
@@ -535,7 +536,7 @@ h3 .group-count {
   gap: 11px;
   padding: 10px 13px;
   border: 1px solid var(--border-soft);
-  border-radius: 9px;
+  border-radius: 0;
   background: var(--card);
   cursor: pointer;
   transition: background 110ms ease, border-color 110ms ease;
@@ -568,7 +569,7 @@ h3 .group-count {
   appearance: none;
   -webkit-appearance: none;
   border: 1px solid var(--input-border);
-  border-radius: 5px;
+  border-radius: 0;
   background: var(--input);
   cursor: pointer;
 }
@@ -661,7 +662,7 @@ h3 .group-count {
 /* Skeleton loading ------------------------------------------------------- */
 
 .skeleton {
-  border-radius: 9px;
+  border-radius: 0;
   background: linear-gradient(90deg, var(--card) 0%, var(--card-hover) 45%, var(--card) 90%);
   background-size: 220% 100%;
   animation: shimmer 1.25s ease-in-out infinite;
@@ -680,7 +681,7 @@ h3 .group-count {
 .empty-state {
   padding: 18px 14px;
   border: 1px dashed var(--border-soft);
-  border-radius: 9px;
+  border-radius: 0;
   color: var(--text-muted);
   font-size: 12.5px;
   text-align: center;
@@ -705,7 +706,7 @@ h3 .group-count {
 .path-box {
   padding: 10px 12px;
   border: 1px solid var(--input-border);
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--input);
   color: var(--text);
   font-family: var(--mono);
@@ -724,7 +725,7 @@ h3 .group-count {
 
 .btn {
   border: 1px solid var(--button-border);
-  border-radius: 8px;
+  border-radius: 0;
   padding: 8px 13px;
   background: var(--button);
   color: var(--text);
@@ -839,19 +840,19 @@ h3 .group-count {
   appearance: none;
   -webkit-appearance: none;
   border: 0;
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--progress-track);
   overflow: hidden;
 }
 
 progress::-webkit-progress-bar {
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--progress-track);
 }
 
 progress::-webkit-progress-value {
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--accent), var(--amber));
+  border-radius: 0;
+  background: linear-gradient(90deg, var(--accent), #00e5ff);
 }
 
 progress:not([value])::-webkit-progress-value {
@@ -859,8 +860,8 @@ progress:not([value])::-webkit-progress-value {
 }
 
 progress::-moz-progress-bar {
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--accent), var(--amber));
+  border-radius: 0;
+  background: linear-gradient(90deg, var(--accent), #00e5ff);
 }
 
 .actions {

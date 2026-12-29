@@ -1,81 +1,82 @@
+/* Nife Installation Manager — blocky blue palette for the native Neat UI. */
 :root {
-  --neat-bg: #1f222a;
-  --neat-surface: #262a33;
-  --neat-surface-2: #303543;
-  --neat-text: #f4f1ea;
-  --neat-muted: #98a0b0;
-  --neat-border: #363c49;
-  --neat-accent: #ff8a4c;
-  --neat-accent-text: #1c120b;
-  --neat-danger: #f09a93;
-  --app-bg: #1f222a;
-  --sidebar-bg: #15171d;
-  --card-bg: #262a33;
-  --border: #363c49;
-  --border-soft: #2e333e;
-  --text: #f4f1ea;
-  --muted: #98a0b0;
-  --accent: #ff8a4c;
-  --accent-ink: #1c120b;
-  --accent-soft: #3a2a21;
-  --accent-border: #70452e;
-  --green: #6ad9a2;
-  --green-soft: #223a31;
-  --green-border: #2f5a48;
-  --danger: #f09a93;
-  --danger-bg: #3a2627;
-  --danger-border: #6e4142;
-  --banner-bg: #35291f;
-  --banner-border: #6d4b31;
-  --banner-text: #ffd9bd;
-  --pill-bg: #303543;
-  --pill-border: #3d4453;
-  --pill-text: #b7bfcd;
-  --selected-bg: #302822;
-  --sidebar-card: #1c1f27;
-  --sidebar-border: #272b35;
-  --progress-track: #303543;
-  --note-bg: #1b1e25;
+  --neat-bg: #101722;
+  --neat-surface: #162131;
+  --neat-surface-2: #1d2d43;
+  --neat-text: #f2f8ff;
+  --neat-muted: #90a8c4;
+  --neat-border: #263a54;
+  --neat-accent: #35b9ff;
+  --neat-accent-text: #031524;
+  --neat-danger: #ff9b9b;
+  --app-bg: #101722;
+  --sidebar-bg: #0a1019;
+  --card-bg: #162131;
+  --border: #263a54;
+  --border-soft: #1c2c41;
+  --text: #f2f8ff;
+  --muted: #90a8c4;
+  --accent: #35b9ff;
+  --accent-ink: #031524;
+  --accent-soft: #0f2b44;
+  --accent-border: #1c5687;
+  --green: #57d7a0;
+  --green-soft: #10352d;
+  --green-border: #1f5b4c;
+  --danger: #ff9b9b;
+  --danger-bg: #3b1e27;
+  --danger-border: #702f3d;
+  --banner-bg: #102d45;
+  --banner-border: #245b86;
+  --banner-text: #bfe6ff;
+  --pill-bg: #172740;
+  --pill-border: #294362;
+  --pill-text: #b6cee8;
+  --selected-bg: #0f2b47;
+  --sidebar-card: #101b2b;
+  --sidebar-border: #1c2c41;
+  --progress-track: #1c3049;
+  --note-bg: #0c1522;
 }
 
 .neat-theme-light {
-  --neat-bg: #f3f4f7;
+  --neat-bg: #f1f6fc;
   --neat-surface: #ffffff;
-  --neat-surface-2: #eef0f4;
-  --neat-text: #1b2029;
-  --neat-muted: #667085;
-  --neat-border: #d6dae2;
-  --neat-accent: #e5732f;
-  --neat-accent-text: #21130a;
-  --neat-danger: #ac3b34;
-  --app-bg: #f3f4f7;
-  --sidebar-bg: #e9ebf0;
+  --neat-surface-2: #e4edf8;
+  --neat-text: #0f1c2e;
+  --neat-muted: #5c718b;
+  --neat-border: #c7d7ea;
+  --neat-accent: #0a6bcf;
+  --neat-accent-text: #ffffff;
+  --neat-danger: #b4233c;
+  --app-bg: #f1f6fc;
+  --sidebar-bg: #e3edf9;
   --card-bg: #ffffff;
-  --border: #d6dae2;
-  --border-soft: #e3e6ed;
-  --text: #1b2029;
-  --muted: #667085;
-  --accent: #e5732f;
-  --accent-ink: #21130a;
-  --accent-soft: #fdeee5;
-  --accent-border: #f2c2a4;
-  --green: #1e865c;
-  --green-soft: #e6f6ee;
-  --green-border: #b7e2cd;
-  --danger: #ac3b34;
-  --danger-bg: #fdf0ef;
-  --danger-border: #ecc0bc;
-  --banner-bg: #fff4eb;
-  --banner-border: #f2c8a9;
-  --banner-text: #7a3f17;
-  --pill-bg: #eceff4;
-  --pill-border: #d9dee7;
-  --pill-text: #4b5565;
-  --selected-bg: #fff3ea;
-  --sidebar-card: #f7f8fb;
-  --sidebar-border: #d6dae2;
-  --progress-track: #e3e6ed;
-  --note-bg: #f7f8fa;
+  --border: #c7d7ea;
+  --border-soft: #d9e5f2;
+  --text: #0f1c2e;
+  --muted: #5c718b;
+  --accent: #0a6bcf;
+  --accent-ink: #ffffff;
+  --accent-soft: #e0f0ff;
+  --accent-border: #9fc8f5;
+  --green: #147a56;
+  --green-soft: #e2f5ec;
+  --green-border: #a9dcc6;
+  --danger: #b4233c;
+  --danger-bg: #fff0f3;
+  --danger-border: #f0bdc7;
+  --banner-bg: #e8f4ff;
+  --banner-border: #b4d5f7;
+  --banner-text: #134a78;
+  --pill-bg: #e8f0fa;
+  --pill-border: #c7d8ec;
+  --pill-text: #40566f;
+  --selected-bg: #dcecff;
+  --sidebar-card: #f4f8fd;
+  --sidebar-border: #c7d7ea;
+  --progress-track: #d6e3f2;
+  --note-bg: #f6f9fd;
 }
 
 html, body {
@@ -124,7 +125,7 @@ html, body {
   width: 44px;
   height: 44px;
   background: transparent;
-  border-radius: 12px;
+  border-radius: 0;
 }
 
 .brand-text {
@@ -176,7 +177,7 @@ html, body {
   font-weight: bold;
   padding: 6px 12px;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: 0;
   color: var(--text);
 }
 
@@ -209,7 +210,7 @@ html, body {
   padding: 12px 14px;
   background: var(--card-bg);
   border: 1px solid var(--border-soft);
-  border-radius: 10px;
+  border-radius: 0;
   color: var(--text);
   font-size: 15px;
   font-weight: bold;
@@ -242,7 +243,7 @@ html, body {
   padding: 3px 9px;
   background: var(--pill-bg);
   border: 1px solid var(--pill-border);
-  border-radius: 999px;
+  border-radius: 0;
   color: var(--pill-text);
   font-size: 11px;
   font-weight: bold;
@@ -266,7 +267,7 @@ html, body {
   padding: 12px 14px;
   background: var(--sidebar-card);
   border: 1px solid var(--sidebar-border);
-  border-radius: 10px;
+  border-radius: 0;
 }
 
 .foot-title {
@@ -347,7 +348,7 @@ html, body {
   overflow: auto;
   background: var(--note-bg);
   border: 1px solid var(--border-soft);
-  border-radius: 9px;
+  border-radius: 0;
 }
 
 .release-notes {
@@ -365,7 +366,7 @@ html, body {
   padding: 14px 16px;
   background: var(--card-bg);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 0;
 }
 
 .card-eyebrow {
@@ -402,7 +403,7 @@ html, body {
   gap: 0;
   background: var(--banner-bg);
   border: 1px solid var(--banner-border);
-  border-radius: 10px;
+  border-radius: 0;
 }
 
 .banner-wrap {
@@ -431,7 +432,7 @@ html, body {
   padding: 6px 12px;
   background: transparent;
   border: 1px solid var(--banner-border);
-  border-radius: 7px;
+  border-radius: 0;
   color: var(--banner-text);
 }
 
@@ -494,7 +495,7 @@ html, body {
   padding: 9px 13px;
   background: var(--card-bg);
   border: 1px solid var(--border-soft);
-  border-radius: 8px;
+  border-radius: 0;
 }
 
 .component-check {
@@ -514,7 +515,7 @@ html, body {
   gap: 0;
   background: var(--card-bg);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 0;
 }
 
 .footer-wrap {
@@ -548,7 +549,7 @@ html, body {
   min-height: 10px;
   background: var(--progress-track);
   border: none;
-  border-radius: 999px;
+  border-radius: 0;
 }
 
 .footer-actions {
@@ -564,7 +565,7 @@ html, body {
   font-size: 13px;
   font-weight: bold;
   padding: 8px 14px;
-  border-radius: 8px;
+  border-radius: 0;
 }
 
 #uninstall {

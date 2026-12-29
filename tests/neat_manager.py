@@ -287,7 +287,7 @@ def check_native_doc_probe(work: Path) -> None:
     probe = work / "neat_doc_probe"
     run([compiler, "-std=c++20", "-I", NIFE_REPO / "native" / "neat", source,
          NIFE_REPO / "native" / "neat" / "neat_doc.cpp", "-o", probe], timeout=120)
-    proc = run([probe, MANAGER_NATIVE / "app.ui.xml", MANAGER_NATIVE / "app.ui.css", "#1f222a"], timeout=30)
+    proc = run([probe, MANAGER_NATIVE / "app.ui.xml", MANAGER_NATIVE / "app.ui.css", "#101722"], timeout=30)
     if "neat-doc-probe: ok" not in proc.stdout:
         raise AssertionError(f"native doc probe did not report ok: {proc.stdout} {proc.stderr}")
     light_xml = work / "app.light.ui.xml"
@@ -295,7 +295,7 @@ def check_native_doc_probe(work: Path) -> None:
         (MANAGER_NATIVE / "app.ui.xml").read_text(encoding="utf-8").replace('theme="dark"', 'theme="light"', 1),
         encoding="utf-8",
     )
-    proc = run([probe, light_xml, MANAGER_NATIVE / "app.ui.css", "#f3f4f7"], timeout=30)
+    proc = run([probe, light_xml, MANAGER_NATIVE / "app.ui.css", "#f1f6fc"], timeout=30)
     if "neat-doc-probe: ok" not in proc.stdout:
         raise AssertionError(f"native doc light probe did not report ok: {proc.stdout} {proc.stderr}")
     cmd_source = work / "host_command_probe.cpp"
