@@ -16,8 +16,8 @@ Nife release workflows.
 | ![Nife Installation Manager dark theme](docs/screenshots/manager-dark.png) | ![Nife Installation Manager light theme](docs/screenshots/manager-light.png) |
 
 Screenshots use fixture release metadata and a temporary install root so no
-local user data is shown. See [docs/screenshots/README.md](docs/screenshots/README.md)
-[docs/design-references.md](docs/design-references.md), and [docs/ui-audit.md](docs/ui-audit.md).
+local user data is shown. See [docs/screenshots/README.md](docs/screenshots/README.md),
+[docs/design-references.md](docs/design-references.md), and [docs/ui-design.md](docs/ui-design.md).
 
 ## Components
 

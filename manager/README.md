@@ -61,24 +61,24 @@ theme="dark" name="nife-installation-manager">`.
 
 | Id | Action / event | Purpose |
 | --- | --- | --- |
-| `refresh-releases` | `refresh-releases` | Send `refresh` to the helper. |
-| `refresh-root` | `refresh-root` | Send `snapshot` to reload installed versions/root. |
+| `refresh-releases` | `refresh-releases` | Send `snapshot` and `refresh` to reload installed versions and releases. |
 | `release-0`..`release-7` | `select-release` click (id identifies slot) | Select a release card; host loads its `catalog`. |
 | `component-filter` | `input` | Case-insensitive filter over component name/description, updating visible rows and match note. |
 | `comp-compiler`, `comp-libraries`, `comp-examples`, `comp-engine`, `comp-docs` | `change` (id identifies component) | Standard component selection. |
 | `comp-lib-0`..`comp-lib-47` | `change` (id identifies component) | Library component selection (up to 48 catalog libraries). |
 | `select-all` | `select-all` | Select all valid components or clear all. |
-| `install` | `install` | Primary button; label `Install`/`Modify`; sends `install` with selected component ids. |
+| `install` | `install` | Primary button; label `Install`/`Apply changes`; sends `install` with selected component ids. |
 | `repair` | `repair` | Sends `repair` for the selected installed release. |
-| `uninstall` | `uninstall` | Two-click confirmation (`Confirm uninstall`, resets after ~4 s or another action); sends `uninstall`. |
+| `uninstall` | `uninstall` | Two-click confirmation (`Click again to uninstall`, resets after ~4 s or another action); sends `uninstall`. |
 | `set-default` | `set-default` | Sends `set_default` when the installed release has the compiler. |
 | `open-folder` | `open-folder` | Sends `open_folder` for the install root. |
 | `banner-dismiss` | `dismiss-banner` | Hides the error banner. |
 
 Display/status ids updated by the host: `release-slot-0`..`release-slot-7`
-(containers), `release-N-channel`, `release-N-status`, `release-N-meta`,
-`release-title`, `release-notes`, `badge-channel`, `badge-state`,
-`release-meta`, `root-path`, `root-hint`, `banner`, `banner-text`,
+(containers; `selected` marks the current one), the `detail` text of each
+`release-N` (`Default`/`Installed`), `release-title`, `release-meta`,
+`release-notes` (Markdown flattened to a short paragraph), `root-path`,
+`banner`, `banner-text`, `comp-group-tools`, `comp-group-libs`,
 `components-count`, `components-note`, `status-text`, and `progress`
 (`max="100"`).
 
@@ -87,9 +87,10 @@ State/gating rules:
 - All requests and operations disable the action buttons, release cards, and
   component checkboxes while pending.
 - `install` requires a ready catalog and at least one selected component; its
-  label is `Modify` when the selected release is installed.
-- `repair`/`uninstall` require an installed selected release; `set-default`
-  also requires the installed compiler and rejects the current default.
+  label is `Apply changes` when the selected release is installed.
+- `repair`, `uninstall`, and `set-default` are hidden unless the selected release
+  is installed; `set-default` is also hidden for the current default. `progress`
+  is shown only while an operation runs.
 - `open-folder` requires loaded snapshot/root state.
 - Dependencies listed by the catalog are expanded by `nifeinstall` on install;
   after every snapshot-changing operation, the host reloads `catalog` so

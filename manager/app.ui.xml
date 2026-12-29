@@ -5,336 +5,252 @@
         <image src="icon.png" alt="Nife" class="brand-icon" />
         <col class="brand-text">
           <text class="brand-name">Nife</text>
-          <text class="brand-subtitle" muted="true">INSTALLATION MANAGER</text>
+          <text class="brand-subtitle" muted="true">Installation Manager</text>
         </col>
       </row>
-      <panel class="sidebar-divider" />
       <row class="sidebar-head">
-        <label class="section-label" muted="true">RELEASES</label>
+        <label class="section-label" muted="true">Releases</label>
         <button id="refresh-releases" action="refresh-releases" kind="ghost" class="small-button">Refresh</button>
       </row>
-      <scroll id="release-list" class="release-list scroll-area">
+      <scroll id="release-list" class="release-list">
         <col class="release-stack">
-          <col id="release-slot-0" class="release-slot hidden">
+          <row id="release-slot-0" class="release-slot hidden">
+            <panel class="release-mark" />
             <button id="release-0" action="select-release" kind="ghost" class="release-card">Nife release</button>
-            <row class="release-meta-row">
-              <spacer class="grow" />
-              <badge id="release-0-channel" class="pill">Stable</badge>
-              <badge id="release-0-status" class="pill status-badge">Available</badge>
-              <spacer class="grow" />
-            </row>
-            <text id="release-0-meta" class="release-meta-text" muted="true">Loading</text>
-          </col>
-          <col id="release-slot-1" class="release-slot hidden">
+          </row>
+          <row id="release-slot-1" class="release-slot hidden">
+            <panel class="release-mark" />
             <button id="release-1" action="select-release" kind="ghost" class="release-card">Nife release</button>
-            <row class="release-meta-row">
-              <spacer class="grow" />
-              <badge id="release-1-channel" class="pill">Stable</badge>
-              <badge id="release-1-status" class="pill status-badge">Available</badge>
-              <spacer class="grow" />
-            </row>
-            <text id="release-1-meta" class="release-meta-text" muted="true">Loading</text>
-          </col>
-          <col id="release-slot-2" class="release-slot hidden">
+          </row>
+          <row id="release-slot-2" class="release-slot hidden">
+            <panel class="release-mark" />
             <button id="release-2" action="select-release" kind="ghost" class="release-card">Nife release</button>
-            <row class="release-meta-row">
-              <spacer class="grow" />
-              <badge id="release-2-channel" class="pill">Stable</badge>
-              <badge id="release-2-status" class="pill status-badge">Available</badge>
-              <spacer class="grow" />
-            </row>
-            <text id="release-2-meta" class="release-meta-text" muted="true">Loading</text>
-          </col>
-          <col id="release-slot-3" class="release-slot hidden">
+          </row>
+          <row id="release-slot-3" class="release-slot hidden">
+            <panel class="release-mark" />
             <button id="release-3" action="select-release" kind="ghost" class="release-card">Nife release</button>
-            <row class="release-meta-row">
-              <spacer class="grow" />
-              <badge id="release-3-channel" class="pill">Stable</badge>
-              <badge id="release-3-status" class="pill status-badge">Available</badge>
-              <spacer class="grow" />
-            </row>
-            <text id="release-3-meta" class="release-meta-text" muted="true">Loading</text>
-          </col>
-          <col id="release-slot-4" class="release-slot hidden">
+          </row>
+          <row id="release-slot-4" class="release-slot hidden">
+            <panel class="release-mark" />
             <button id="release-4" action="select-release" kind="ghost" class="release-card">Nife release</button>
-            <row class="release-meta-row">
-              <spacer class="grow" />
-              <badge id="release-4-channel" class="pill">Stable</badge>
-              <badge id="release-4-status" class="pill status-badge">Available</badge>
-              <spacer class="grow" />
-            </row>
-            <text id="release-4-meta" class="release-meta-text" muted="true">Loading</text>
-          </col>
-          <col id="release-slot-5" class="release-slot hidden">
+          </row>
+          <row id="release-slot-5" class="release-slot hidden">
+            <panel class="release-mark" />
             <button id="release-5" action="select-release" kind="ghost" class="release-card">Nife release</button>
-            <row class="release-meta-row">
-              <spacer class="grow" />
-              <badge id="release-5-channel" class="pill">Stable</badge>
-              <badge id="release-5-status" class="pill status-badge">Available</badge>
-              <spacer class="grow" />
-            </row>
-            <text id="release-5-meta" class="release-meta-text" muted="true">Loading</text>
-          </col>
-          <col id="release-slot-6" class="release-slot hidden">
+          </row>
+          <row id="release-slot-6" class="release-slot hidden">
+            <panel class="release-mark" />
             <button id="release-6" action="select-release" kind="ghost" class="release-card">Nife release</button>
-            <row class="release-meta-row">
-              <spacer class="grow" />
-              <badge id="release-6-channel" class="pill">Stable</badge>
-              <badge id="release-6-status" class="pill status-badge">Available</badge>
-              <spacer class="grow" />
-            </row>
-            <text id="release-6-meta" class="release-meta-text" muted="true">Loading</text>
-          </col>
-          <col id="release-slot-7" class="release-slot hidden">
+          </row>
+          <row id="release-slot-7" class="release-slot hidden">
+            <panel class="release-mark" />
             <button id="release-7" action="select-release" kind="ghost" class="release-card">Nife release</button>
-            <row class="release-meta-row">
-              <spacer class="grow" />
-              <badge id="release-7-channel" class="pill">Stable</badge>
-              <badge id="release-7-status" class="pill status-badge">Available</badge>
-              <spacer class="grow" />
-            </row>
-            <text id="release-7-meta" class="release-meta-text" muted="true">Loading</text>
-          </col>
+          </row>
         </col>
       </scroll>
-      <panel class="sidebar-divider" />
-      <col class="sidebar-foot">
-        <text class="foot-title">LOCAL HELPER</text>
-        <text class="foot-copy" muted="true">Managed locally by the Nife helper.</text>
+      <col class="location">
+        <text class="section-label" muted="true">Install folder</text>
+        <text id="root-path" class="root-path">Loading...</text>
+        <button id="open-folder" action="open-folder" kind="secondary" class="small-button" disabled="true">Open folder</button>
       </col>
     </col>
     <col class="content">
-      <row class="content-header">
-        <col class="release-head">
-          <row class="topline">
-            <panel class="accent-rule" />
-            <text class="eyebrow">NIFE TOOLCHAIN</text>
-          </row>
-          <heading level="1" id="release-title" class="release-title">Nife Installation Manager</heading>
-          <row class="header-badges">
-            <badge id="badge-channel" class="pill channel-pill">Nightly</badge>
-            <badge id="badge-state" class="pill state-badge">Not installed</badge>
-            <text id="release-meta" class="release-meta" muted="true">Rolling nightly release</text>
-          </row>
-        </col>
-        <panel class="location-card">
-          <row class="location-head">
-            <text class="card-eyebrow" muted="true">INSTALL LOCATION</text>
-            <spacer class="grow" />
-            <button id="open-folder" action="open-folder" kind="secondary" class="small-button" disabled="true">Open Folder</button>
-            <button id="refresh-root" action="refresh-root" kind="ghost" class="small-button">Refresh</button>
-          </row>
-          <text id="root-path" class="root-path" muted="true">Loading...</text>
-          <text id="root-hint" class="root-hint" muted="true">Managed by the local Nife installation helper.</text>
-        </panel>
+      <row id="banner" class="banner hidden">
+        <text id="banner-text" class="banner-text">Something went wrong.</text>
+        <button id="banner-dismiss" action="dismiss-banner" kind="ghost" class="small-button">Dismiss</button>
       </row>
-      <row class="notes-bar">
-        <text class="notes-label" muted="true">RELEASE NOTES</text>
-        <scroll class="notes-scroll">
-          <text id="release-notes" class="release-notes" muted="true">Select a release to see its notes.</text>
-        </scroll>
-      </row>
-      <panel id="banner" class="banner hidden">
-        <row class="banner-wrap">
-          <row class="banner-row">
-            <text id="banner-text" class="banner-text">Something went wrong.</text>
-            <button id="banner-dismiss" action="dismiss-banner" kind="ghost" class="banner-button">Dismiss</button>
-          </row>
-        </row>
-      </panel>
-      <col class="components-section">
-        <row class="components-head">
-          <row class="components-head-row">
-            <panel class="heading-mark" />
-            <heading level="3" class="section-heading">Components</heading>
-            <text id="components-count" class="components-count" muted="true">00 of 00 selected</text>
-            <spacer class="grow" />
-            <input id="component-filter" type="search" class="filter-input" placeholder="Filter components" />
-            <button id="select-all" action="select-all" kind="ghost" class="small-button" disabled="true">Select all</button>
-          </row>
-        </row>
-        <text id="components-note" class="components-note" muted="true">Loading components...</text>
-        <scroll id="components-scroll" class="components-scroll scroll-area">
-        <col class="components-stack">
-          <col id="comp-slot-compiler" class="component-row">
-            <checkbox id="comp-compiler" name="comp-compiler" class="component-check" disabled="true">Compiler</checkbox>
-          </col>
-          <col id="comp-slot-libraries" class="component-row">
-            <checkbox id="comp-libraries" name="comp-libraries" class="component-check" disabled="true">Libraries</checkbox>
-          </col>
-          <col id="comp-slot-examples" class="component-row">
-            <checkbox id="comp-examples" name="comp-examples" class="component-check" disabled="true">Examples</checkbox>
-          </col>
-          <col id="comp-slot-engine" class="component-row">
-            <checkbox id="comp-engine" name="comp-engine" class="component-check" disabled="true">Engine</checkbox>
-          </col>
-          <col id="comp-slot-docs" class="component-row">
-            <checkbox id="comp-docs" name="comp-docs" class="component-check" disabled="true">Documentation</checkbox>
-          </col>
-          <col id="comp-slot-lib-0" class="component-row hidden">
-            <checkbox id="comp-lib-0" name="comp-lib-0" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-1" class="component-row hidden">
-            <checkbox id="comp-lib-1" name="comp-lib-1" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-2" class="component-row hidden">
-            <checkbox id="comp-lib-2" name="comp-lib-2" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-3" class="component-row hidden">
-            <checkbox id="comp-lib-3" name="comp-lib-3" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-4" class="component-row hidden">
-            <checkbox id="comp-lib-4" name="comp-lib-4" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-5" class="component-row hidden">
-            <checkbox id="comp-lib-5" name="comp-lib-5" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-6" class="component-row hidden">
-            <checkbox id="comp-lib-6" name="comp-lib-6" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-7" class="component-row hidden">
-            <checkbox id="comp-lib-7" name="comp-lib-7" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-8" class="component-row hidden">
-            <checkbox id="comp-lib-8" name="comp-lib-8" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-9" class="component-row hidden">
-            <checkbox id="comp-lib-9" name="comp-lib-9" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-10" class="component-row hidden">
-            <checkbox id="comp-lib-10" name="comp-lib-10" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-11" class="component-row hidden">
-            <checkbox id="comp-lib-11" name="comp-lib-11" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-12" class="component-row hidden">
-            <checkbox id="comp-lib-12" name="comp-lib-12" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-13" class="component-row hidden">
-            <checkbox id="comp-lib-13" name="comp-lib-13" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-14" class="component-row hidden">
-            <checkbox id="comp-lib-14" name="comp-lib-14" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-15" class="component-row hidden">
-            <checkbox id="comp-lib-15" name="comp-lib-15" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-16" class="component-row hidden">
-            <checkbox id="comp-lib-16" name="comp-lib-16" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-17" class="component-row hidden">
-            <checkbox id="comp-lib-17" name="comp-lib-17" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-18" class="component-row hidden">
-            <checkbox id="comp-lib-18" name="comp-lib-18" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-19" class="component-row hidden">
-            <checkbox id="comp-lib-19" name="comp-lib-19" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-20" class="component-row hidden">
-            <checkbox id="comp-lib-20" name="comp-lib-20" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-21" class="component-row hidden">
-            <checkbox id="comp-lib-21" name="comp-lib-21" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-22" class="component-row hidden">
-            <checkbox id="comp-lib-22" name="comp-lib-22" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-23" class="component-row hidden">
-            <checkbox id="comp-lib-23" name="comp-lib-23" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-24" class="component-row hidden">
-            <checkbox id="comp-lib-24" name="comp-lib-24" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-25" class="component-row hidden">
-            <checkbox id="comp-lib-25" name="comp-lib-25" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-26" class="component-row hidden">
-            <checkbox id="comp-lib-26" name="comp-lib-26" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-27" class="component-row hidden">
-            <checkbox id="comp-lib-27" name="comp-lib-27" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-28" class="component-row hidden">
-            <checkbox id="comp-lib-28" name="comp-lib-28" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-29" class="component-row hidden">
-            <checkbox id="comp-lib-29" name="comp-lib-29" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-30" class="component-row hidden">
-            <checkbox id="comp-lib-30" name="comp-lib-30" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-31" class="component-row hidden">
-            <checkbox id="comp-lib-31" name="comp-lib-31" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-32" class="component-row hidden">
-            <checkbox id="comp-lib-32" name="comp-lib-32" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-33" class="component-row hidden">
-            <checkbox id="comp-lib-33" name="comp-lib-33" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-34" class="component-row hidden">
-            <checkbox id="comp-lib-34" name="comp-lib-34" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-35" class="component-row hidden">
-            <checkbox id="comp-lib-35" name="comp-lib-35" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-36" class="component-row hidden">
-            <checkbox id="comp-lib-36" name="comp-lib-36" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-37" class="component-row hidden">
-            <checkbox id="comp-lib-37" name="comp-lib-37" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-38" class="component-row hidden">
-            <checkbox id="comp-lib-38" name="comp-lib-38" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-39" class="component-row hidden">
-            <checkbox id="comp-lib-39" name="comp-lib-39" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-40" class="component-row hidden">
-            <checkbox id="comp-lib-40" name="comp-lib-40" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-41" class="component-row hidden">
-            <checkbox id="comp-lib-41" name="comp-lib-41" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-42" class="component-row hidden">
-            <checkbox id="comp-lib-42" name="comp-lib-42" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-43" class="component-row hidden">
-            <checkbox id="comp-lib-43" name="comp-lib-43" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-44" class="component-row hidden">
-            <checkbox id="comp-lib-44" name="comp-lib-44" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-45" class="component-row hidden">
-            <checkbox id="comp-lib-45" name="comp-lib-45" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-46" class="component-row hidden">
-            <checkbox id="comp-lib-46" name="comp-lib-46" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          <col id="comp-slot-lib-47" class="component-row hidden">
-            <checkbox id="comp-lib-47" name="comp-lib-47" class="component-check" disabled="true">Library</checkbox>
-          </col>
-          </col>
-        </scroll>
+      <col class="release-head">
+        <heading level="1" id="release-title" class="release-title">Nife Installation Manager</heading>
+        <text id="release-meta" class="release-meta">Loading releases...</text>
+        <text id="release-notes" class="release-notes" muted="true">Select a release to see its notes.</text>
       </col>
-      <panel class="footer">
-        <row class="footer-wrap">
-          <row class="footer-main">
-            <col class="footer-status">
-              <text id="status-text" class="status-text">Starting...</text>
-              <progress id="progress" class="progress" max="100" value="0" />
+      <row class="components-head">
+        <heading level="2" class="section-heading">Components</heading>
+        <input id="component-filter" type="search" class="filter-input" placeholder="Filter components" />
+        <button id="select-all" action="select-all" kind="secondary" class="select-all" disabled="true">Select all</button>
+      </row>
+      <row class="components-summary">
+        <text id="components-count" class="components-count">0 of 0 selected</text>
+        <text id="components-note" class="components-note" muted="true">Loading components...</text>
+      </row>
+      <panel class="components-frame">
+        <scroll id="components-scroll" class="components-scroll">
+          <col class="components-stack">
+            <text id="comp-group-tools" class="component-group">Toolchain</text>
+            <col id="comp-slot-compiler" class="component-row">
+              <checkbox id="comp-compiler" name="comp-compiler" class="component-check" label-width="140" disabled="true">Compiler</checkbox>
             </col>
-            <row class="footer-actions">
-              <button id="set-default" action="set-default" kind="secondary" class="action-button" disabled="true">Set default</button>
-              <button id="repair" action="repair" kind="secondary" class="action-button" disabled="true">Repair</button>
-              <panel class="action-divider" />
-              <button id="uninstall" action="uninstall" kind="danger" class="action-button" disabled="true">Uninstall</button>
-              <button id="install" action="install" kind="primary" class="action-button primary-action" disabled="true">Install</button>
-            </row>
-          </row>
-        </row>
+            <col id="comp-slot-libraries" class="component-row hidden">
+              <checkbox id="comp-libraries" name="comp-libraries" class="component-check" label-width="140" disabled="true">Libraries</checkbox>
+            </col>
+            <col id="comp-slot-examples" class="component-row">
+              <checkbox id="comp-examples" name="comp-examples" class="component-check" label-width="140" disabled="true">Examples</checkbox>
+            </col>
+            <col id="comp-slot-engine" class="component-row">
+              <checkbox id="comp-engine" name="comp-engine" class="component-check" label-width="140" disabled="true">Engine</checkbox>
+            </col>
+            <col id="comp-slot-docs" class="component-row">
+              <checkbox id="comp-docs" name="comp-docs" class="component-check" label-width="140" disabled="true">Documentation</checkbox>
+            </col>
+            <text id="comp-group-libs" class="component-group hidden">Libraries</text>
+            <col id="comp-slot-lib-0" class="component-row hidden">
+              <checkbox id="comp-lib-0" name="comp-lib-0" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-1" class="component-row hidden">
+              <checkbox id="comp-lib-1" name="comp-lib-1" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-2" class="component-row hidden">
+              <checkbox id="comp-lib-2" name="comp-lib-2" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-3" class="component-row hidden">
+              <checkbox id="comp-lib-3" name="comp-lib-3" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-4" class="component-row hidden">
+              <checkbox id="comp-lib-4" name="comp-lib-4" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-5" class="component-row hidden">
+              <checkbox id="comp-lib-5" name="comp-lib-5" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-6" class="component-row hidden">
+              <checkbox id="comp-lib-6" name="comp-lib-6" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-7" class="component-row hidden">
+              <checkbox id="comp-lib-7" name="comp-lib-7" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-8" class="component-row hidden">
+              <checkbox id="comp-lib-8" name="comp-lib-8" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-9" class="component-row hidden">
+              <checkbox id="comp-lib-9" name="comp-lib-9" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-10" class="component-row hidden">
+              <checkbox id="comp-lib-10" name="comp-lib-10" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-11" class="component-row hidden">
+              <checkbox id="comp-lib-11" name="comp-lib-11" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-12" class="component-row hidden">
+              <checkbox id="comp-lib-12" name="comp-lib-12" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-13" class="component-row hidden">
+              <checkbox id="comp-lib-13" name="comp-lib-13" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-14" class="component-row hidden">
+              <checkbox id="comp-lib-14" name="comp-lib-14" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-15" class="component-row hidden">
+              <checkbox id="comp-lib-15" name="comp-lib-15" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-16" class="component-row hidden">
+              <checkbox id="comp-lib-16" name="comp-lib-16" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-17" class="component-row hidden">
+              <checkbox id="comp-lib-17" name="comp-lib-17" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-18" class="component-row hidden">
+              <checkbox id="comp-lib-18" name="comp-lib-18" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-19" class="component-row hidden">
+              <checkbox id="comp-lib-19" name="comp-lib-19" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-20" class="component-row hidden">
+              <checkbox id="comp-lib-20" name="comp-lib-20" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-21" class="component-row hidden">
+              <checkbox id="comp-lib-21" name="comp-lib-21" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-22" class="component-row hidden">
+              <checkbox id="comp-lib-22" name="comp-lib-22" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-23" class="component-row hidden">
+              <checkbox id="comp-lib-23" name="comp-lib-23" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-24" class="component-row hidden">
+              <checkbox id="comp-lib-24" name="comp-lib-24" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-25" class="component-row hidden">
+              <checkbox id="comp-lib-25" name="comp-lib-25" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-26" class="component-row hidden">
+              <checkbox id="comp-lib-26" name="comp-lib-26" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-27" class="component-row hidden">
+              <checkbox id="comp-lib-27" name="comp-lib-27" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-28" class="component-row hidden">
+              <checkbox id="comp-lib-28" name="comp-lib-28" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-29" class="component-row hidden">
+              <checkbox id="comp-lib-29" name="comp-lib-29" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-30" class="component-row hidden">
+              <checkbox id="comp-lib-30" name="comp-lib-30" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-31" class="component-row hidden">
+              <checkbox id="comp-lib-31" name="comp-lib-31" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-32" class="component-row hidden">
+              <checkbox id="comp-lib-32" name="comp-lib-32" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-33" class="component-row hidden">
+              <checkbox id="comp-lib-33" name="comp-lib-33" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-34" class="component-row hidden">
+              <checkbox id="comp-lib-34" name="comp-lib-34" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-35" class="component-row hidden">
+              <checkbox id="comp-lib-35" name="comp-lib-35" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-36" class="component-row hidden">
+              <checkbox id="comp-lib-36" name="comp-lib-36" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-37" class="component-row hidden">
+              <checkbox id="comp-lib-37" name="comp-lib-37" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-38" class="component-row hidden">
+              <checkbox id="comp-lib-38" name="comp-lib-38" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-39" class="component-row hidden">
+              <checkbox id="comp-lib-39" name="comp-lib-39" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-40" class="component-row hidden">
+              <checkbox id="comp-lib-40" name="comp-lib-40" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-41" class="component-row hidden">
+              <checkbox id="comp-lib-41" name="comp-lib-41" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-42" class="component-row hidden">
+              <checkbox id="comp-lib-42" name="comp-lib-42" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-43" class="component-row hidden">
+              <checkbox id="comp-lib-43" name="comp-lib-43" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-44" class="component-row hidden">
+              <checkbox id="comp-lib-44" name="comp-lib-44" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-45" class="component-row hidden">
+              <checkbox id="comp-lib-45" name="comp-lib-45" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-46" class="component-row hidden">
+              <checkbox id="comp-lib-46" name="comp-lib-46" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+            <col id="comp-slot-lib-47" class="component-row hidden">
+              <checkbox id="comp-lib-47" name="comp-lib-47" class="component-check" label-width="140" disabled="true">Library</checkbox>
+            </col>
+          </col>
+        </scroll>
       </panel>
+      <panel class="footer-rule" />
+      <row class="footer">
+        <col class="footer-status">
+          <text id="status-text" class="status-text">Starting...</text>
+          <progress id="progress" class="progress hidden" max="100" value="0" />
+        </col>
+        <button id="uninstall" action="uninstall" kind="ghost" class="action-button hidden" disabled="true">Uninstall</button>
+        <button id="repair" action="repair" kind="secondary" class="action-button hidden" disabled="true">Repair</button>
+        <button id="set-default" action="set-default" kind="secondary" class="action-button hidden" disabled="true">Set as default</button>
+        <button id="install" action="install" kind="primary" class="action-button" disabled="true">Install</button>
+      </row>
     </col>
   </row>
 </ui>

@@ -25,15 +25,14 @@ HELPERS = ("libneatui.so", "libnifeinstall.so")
 FORBIDDEN = ("libnifeweb.so", "nifeweb.dll", ".nwap")
 
 REQUIRED_IDS = (
-    "refresh-releases", "refresh-root", "select-all", "install", "repair", "uninstall",
+    "refresh-releases", "select-all", "install", "repair", "uninstall",
     "set-default", "open-folder", "banner", "banner-text", "banner-dismiss",
-    "release-title", "release-notes", "badge-channel", "badge-state", "release-meta",
-    "root-path", "root-hint", "status-text", "progress", "release-list",
+    "release-title", "release-notes", "release-meta",
+    "root-path", "comp-group-tools", "comp-group-libs", "status-text", "progress", "release-list",
     "components-count", "components-note", "components-scroll", "component-filter",
 )
 for _i in range(8):
-    REQUIRED_IDS += (f"release-slot-{_i}", f"release-{_i}", f"release-{_i}-channel",
-                     f"release-{_i}-status", f"release-{_i}-meta")
+    REQUIRED_IDS += (f"release-slot-{_i}", f"release-{_i}")
 for _name in ("compiler", "libraries", "examples", "engine", "docs"):
     REQUIRED_IDS += (f"comp-slot-{_name}", f"comp-{_name}")
 for _i in range(48):
@@ -41,7 +40,6 @@ for _i in range(48):
 
 REQUIRED_ACTIONS = {
     "refresh-releases": "refresh-releases",
-    "refresh-root": "refresh-root",
     "select-all": "select-all",
     "install": "install",
     "repair": "repair",
@@ -266,6 +264,17 @@ def check_native_doc_probe(work: Path) -> None:
         '#include "neat_doc.h"\n'
         '#include <cstdio>\n'
         '#include <string>\n'
+        'static bool inside(const neatu::Node &node) {\n'
+        '  for (const auto &child : node.children) {\n'
+        '    const auto &p = node.rect, &c = child->rect;\n'
+        '    if (child->style.hidden) continue;\n'
+        '    if (c.x + c.w > p.x + p.w - child->style.margin.r || (!node.style.scroll && c.y + c.h > p.y + p.h)) {\n'
+        '      std::fprintf(stderr, "%s#%s leaves its parent\\n", child->tag.c_str(), child->id.c_str()); return false;\n'
+        '    }\n'
+        '    if (!inside(*child)) return false;\n'
+        '  }\n'
+        '  return true;\n'
+        '}\n'
         'int main(int argc, char **argv) {\n'
         '  std::string error;\n'
         '  auto doc = neatu::loadDocument(argv[1], argv[2], error);\n'
@@ -291,6 +300,15 @@ def check_native_doc_probe(work: Path) -> None:
         '  if (!libraryCheck || !libraryCheck->parent || libraryCheck->parent->id != "comp-slot-lib-0") return 8;\n'
         '  auto *standardCheck = neatu::findById(*doc, "comp-compiler");\n'
         '  if (!standardCheck || !standardCheck->parent || standardCheck->parent->id != "comp-slot-compiler") return 9;\n'
+        '  for (const char *id : {"release-slot-0", "comp-slot-lib-0", "uninstall", "repair", "set-default", "progress"}) {\n'
+        '    auto *node = neatu::findById(*doc, id);\n'
+        '    node->has_hidden_override = true; node->hidden_override = false;\n'
+        '  }\n'
+        '  neatu::applyStyles(*doc);\n'
+        '  for (auto [w, h] : {std::pair{920, 520}, {950, 1040}, {1200, 780}, {1900, 1040}}) {\n'
+        '    neatu::layoutDocument(*doc, w, h);\n'
+        '    if (!inside(*doc->root)) { std::fprintf(stderr, "overflow at %dx%d\\n", w, h); return 10; }\n'
+        '  }\n'
         '  std::printf("neat-doc-probe: ok\\n");\n'
         '  return 0;\n'
         '}\n',

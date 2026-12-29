@@ -65,8 +65,6 @@ public i32 Main() {
     if (MC.AllComponentsSelected(s)) { return 24; }
 
     mut buffer token = Buffer.New(4096);
-    i32 labelLength = MC.BuildLabelToken(ref token, in catalogText, s.Components[5].Name, s.Components[5].Description);
-    if (!Same(in token, labelLength, "\"Math - Scalar math\"")) { return 25; }
     i32 countLength = MC.BuildCountToken(ref token, 2, 4);
     if (!Same(in token, countLength, "\"2 of 4 selected\"")) { return 26; }
 
@@ -174,7 +172,6 @@ public i32 Main() {
     if (MC.DocumentValid(in bad, Buffer.Length(in bad))) { return 65; }
     mut buffer tinyToken = Buffer.New(3);
     if (MC.BuildQuotedBytes(ref tinyToken, in raw, 0, 6) != -1) { return 66; }
-    if (MC.BuildLabelToken(ref tinyToken, in catalogText, s.Components[5].Name, s.Components[5].Description) != -1) { return 67; }
 
     mut buffer idName = Buffer.New(64);
     mut i32 idPos = 0;

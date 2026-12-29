@@ -2,8 +2,8 @@
 
 | File | View |
 | --- | --- |
-| `manager-dark.png` | Nife Installation Manager, dark blocky blue console theme, with a default installed release and all 52 components selected. |
-| `manager-light.png` | The same manager using the supported `theme="light"` markup and sky-blue light palette. |
+| `manager-dark.png` | Nife Installation Manager, dark theme, Nife 0.8.1 installed and used by default, all 52 components selected. |
+| `manager-light.png` | The same view with `theme="light"` and the light blue palette. |
 
 Screenshots were captured from the real app against local fixture release
 metadata and a temporary install root. The light screenshot uses the same

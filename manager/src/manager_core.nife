@@ -300,18 +300,6 @@ public i32 BuildTextTokenFromParts(ref buffer token, str prefix, in buffer doc, 
     return pos;
 }
 
-public i32 BuildLabelToken(ref buffer token, in buffer doc, Span name, Span description) {
-    mut i32 pos = 0;
-    if (!AppendText(ref token, ref pos, "\"")) { return -1; }
-    if (!AppendSpanContent(ref token, ref pos, in doc, name)) { return -1; }
-    if (!SpanStringEmpty(in doc, description)) {
-        if (!AppendText(ref token, ref pos, " - ")) { return -1; }
-        if (!AppendSpanContent(ref token, ref pos, in doc, description)) { return -1; }
-    }
-    if (!AppendText(ref token, ref pos, "\"")) { return -1; }
-    return pos;
-}
-
 public i32 BuildCountToken(ref buffer token, i32 selected, i32 total) {
     mut i32 pos = 0;
     if (!AppendText(ref token, ref pos, "\"")) { return -1; }
@@ -520,7 +508,6 @@ public i32 ActiveOperationMode(in State s) {
 }
 
 public bool CanRefresh(in State s) => s.HelperReady && !HasPending(s);
-public bool CanRefreshRoot(in State s) => s.HelperReady && !HasPending(s);
 
 public bool CanOpenFolder(in State s) => s.HelperReady && !HasPending(s) && s.SnapshotLoaded && s.RootValid;
 

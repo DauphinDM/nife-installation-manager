@@ -19,13 +19,14 @@ store. These references guided the layout and interaction choices:
 
 ## Applied in the manager
 
-- Left release sidebar (channels, installed/default badges) and right detail
-  pane for the selected release.
+- Left release sidebar with one state label per release (`Default` or
+  `Installed`) and a right detail pane for the selected release.
 - Releases are loaded independently from installed state; the UI remains
   usable while refreshing or operating.
 - Component list has search/filter by name or description with a match count
   and empty-result feedback, while standard components stay pinned first.
-- Persistent footer action bar: primary `Install`/`Modify`, secondary `Repair`,
-  dangerous `Uninstall` with two-click confirmation, and `Set default`.
+- Persistent footer action bar that only shows actions valid for the selected
+  release: primary `Install`/`Apply changes`, `Set default`, `Repair`, and
+  `Uninstall` with two-click confirmation.
 - One native Neat UI codebase for Linux (GTK 3) and Windows (Win32); no embedded
   browser or separate legacy manager.
