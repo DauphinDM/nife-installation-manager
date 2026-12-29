@@ -1,7 +1,7 @@
 /*
  * Nife Installation Manager native helper C ABI (version 1, Linux).
  *
- * Frozen contract between the Nife.WebFrame manager app and
+ * Frozen contract between the Nife Installation Manager app and
  * libnifeinstall.so. Only scalar integers, UTF-8 JSON strings, and
  * caller-owned byte buffers cross this boundary.
  */

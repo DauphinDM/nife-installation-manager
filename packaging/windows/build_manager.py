@@ -12,6 +12,7 @@ import tempfile
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = Path(__file__).resolve().parent
 VERSION = (REPO / "VERSION").read_text(encoding="utf-8").strip()
+UI_DLLS = ("neatui.dll", "nifeinstall.dll")
 
 
 def run(command: list[str], what: str) -> None:
@@ -20,10 +21,32 @@ def run(command: list[str], what: str) -> None:
         raise SystemExit(f"{what} failed ({process.returncode})\n{process.stdout[-4000:]}\n{process.stderr[-4000:]}")
 
 
+def validate_pe(path: Path, what: str) -> None:
+    if not path.is_file():
+        raise SystemExit(f"{what} not found: {path}")
+    with path.open("rb") as stream:
+        header = stream.read(64)
+        if len(header) < 64 or not header.startswith(b"MZ"):
+            raise SystemExit(f"{what} is not a PE file: {path}")
+        stream.seek(int.from_bytes(header[60:64], "little"))
+        if stream.read(6) != b"PE\0\0\x64\x86":
+            raise SystemExit(f"{what} is not an x64 PE file: {path}")
+
+
+def copy_file(source: Path, destination: Path) -> None:
+    staged = destination.with_name(destination.name + ".tmp")
+    try:
+        shutil.copy2(source, staged)
+        os.replace(staged, destination)
+    except BaseException:
+        staged.unlink(missing_ok=True)
+        raise
+
+
 def nife_repo(args: argparse.Namespace) -> Path:
     candidate = args.nife_dir or os.environ.get("NIFE_REPO") or (REPO.parent / "nife")
     root = Path(candidate).expanduser().resolve()
-    if not (root / "lib").is_dir() or not (root / "packaging" / "webframe" / "build_bundle.py").is_file():
+    if not (root / "lib").is_dir() or not (root / "CMakeLists.txt").is_file():
         raise SystemExit(f"not a Nife source checkout: {root} (use --nife-dir or NIFE_REPO)")
     return root
 
@@ -87,32 +110,61 @@ def build(output: Path, work: Path, version: str, nife_root: Path, build_dir: Pa
          str(SCRIPT / "manager_main.cpp"), str(res), *core], "build manager")
     run([compiler, *common, "-shared", "-DNIFE_MANAGER_DLL", "-o", str(helper), *core], "build manager helper")
     run([strip, "--strip-all", str(exe), str(helper)], "strip manager")
-    if not exe.is_file() or exe.read_bytes()[:2] != b"MZ":
-        raise SystemExit("manager output is not a PE executable")
-    output.parent.mkdir(parents=True, exist_ok=True)
+    validate_pe(exe, "manager executable")
+    validate_pe(helper, "manager helper")
     if build_dir is None:
         build_dir = work / "tools"
         run(["cmake", "-S", str(nife_root), "-B", str(build_dir), "-DCMAKE_BUILD_TYPE=Release",
              "-DBUILD_TESTING=OFF", "-DNIFE_WEBFRAME_WINDOWS=required"], "configure manager tools")
         run(["cmake", "--build", str(build_dir), "--parallel", "2", "--target",
-             "nifec", "nifeweb-pack", "nifeweb_windows"], "build manager tools")
+             "nifec", "nifeweb_windows"], "build manager tools")
+    nifec = build_dir / "nifec"
+    if not nifec.is_file():
+        raise SystemExit(f"missing Nife compiler: {nifec} (pass --build-dir or build nifec)")
+    neatui = build_dir / "share/nife/native/windows-x64/neatui.dll"
+    if not neatui.is_file():
+        raise SystemExit(f"missing Windows neatui.dll: {neatui}")
+    validate_pe(neatui, "Windows Neat helper")
     project = REPO / "manager"
     with tempfile.TemporaryDirectory(dir=work) as tmp:
-        bundle = Path(tmp) / "bundle"
-        run([sys.executable, str(nife_root / "packaging/webframe/build_bundle.py"), str(project),
-             "-o", str(bundle), "--target", "windows-x64", "--source", str(project / "manager.nife"),
-             "--helper", str(helper), "--lib-dir", str(nife_root / "lib"),
-             "--native-dir", str(build_dir / "share/nife/native/windows-x64"),
-             "--nifec", str(build_dir / "nifec"), "--packer", str(build_dir / "nifeweb-pack")],
-            "bundle manager")
-        (bundle / "app.exe").rename(bundle / "NifeManagerHost.exe")
-        (bundle / "app.nwap").rename(bundle / "manager.nwap")
-        for name in ("NifeManagerHost.exe", "manager.nwap", "nifeinstall.dll", "nifeweb.dll",
-                     "WebView2Loader.dll", "WebView2-LICENSE.txt"):
-            shutil.copy2(bundle / name, output.parent / name)
-        staged = output.with_name(output.name + ".tmp")
-        shutil.copy2(exe, staged)
-        os.replace(staged, output)
+        root = Path(tmp)
+        app = root / "app"
+        app.mkdir()
+        stage = root / "native"
+        stage.mkdir()
+        shutil.copy2(neatui, stage / "neatui.dll")
+        shutil.copy2(helper, stage / "nifeinstall.dll")
+        ui = app / "NifeManagerApp.exe"
+        run([str(nifec), "--target", "windows-x64", "--lib-dir", str(nife_root / "lib"),
+             "--native-dir", str(stage), "-o", str(ui),
+             str(project / "src/main.nife"), str(project / "src/manager_core.nife")],
+            "build native manager app")
+        validate_pe(ui, "native manager app")
+        expected = {ui.name, *UI_DLLS}
+        actual = {path.name for path in app.iterdir()}
+        if actual != expected:
+            raise SystemExit(
+                f"unexpected native manager outputs: missing={sorted(expected - actual)}, "
+                f"extra={sorted(actual - expected)}"
+            )
+        for name in UI_DLLS:
+            if (app / name).read_bytes() != (stage / name).read_bytes():
+                raise SystemExit(f"nifec staged an unexpected {name}")
+        assets = ("app.ui.xml", "app.ui.css", "icon.png")
+        for name in assets:
+            source = project / name
+            if not source.is_file() or source.stat().st_size == 0:
+                raise SystemExit(f"missing manager asset: {source}")
+        output.parent.mkdir(parents=True, exist_ok=True)
+        for name in ("NifeManagerApp.exe", *UI_DLLS):
+            copy_file(app / name, output.parent / name)
+        for name in assets:
+            copy_file(project / name, output.parent / name)
+        copy_file(exe, output)
+        validate_pe(output, "manager executable")
+        validate_pe(output.parent / "NifeManagerApp.exe", "native manager app")
+        validate_pe(output.parent / "nifeinstall.dll", "manager helper")
+        validate_pe(output.parent / "neatui.dll", "Windows Neat helper")
 
 
 def main() -> int:
@@ -122,7 +174,8 @@ def main() -> int:
     parser.add_argument("--version", default=VERSION)
     parser.add_argument("--work-dir", type=Path)
     parser.add_argument("--nife-dir", type=Path, help="Nife source checkout (default: NIFE_REPO or ../nife)")
-    parser.add_argument("--build-dir", type=Path, help="Prebuilt Nife build with nifec, nifeweb-pack and Windows WebFrame stage")
+    parser.add_argument("--build-dir", type=Path,
+                        help="Prebuilt Nife build with nifec and share/nife/native/windows-x64/neatui.dll")
     parser.add_argument("--keep-temp", action="store_true")
     args = parser.parse_args()
     base = Path("/tmp/opencode")

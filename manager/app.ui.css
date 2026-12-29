@@ -464,6 +464,18 @@ html, body {
   color: var(--muted);
 }
 
+.filter-input {
+  flex: 0 0 220px;
+  width: 220px;
+  min-width: 160px;
+  padding: 8px 10px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 0;
+  color: var(--text);
+  font-size: 12px;
+}
+
 .grow {
   flex: 1;
   min-width: 0;

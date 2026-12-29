@@ -179,15 +179,16 @@ def setup_checks(run, setup, manager, drive, machine):
     installed = folder / "NifeInstallationManager.exe"
     uninstall = folder / "Uninstall.exe"
     assert installed.read_bytes() == manager.read_bytes()
-    siblings = [folder / name for name in ("NifeManagerHost.exe", "manager.nwap", "nifeinstall.dll",
-                                           "nifeweb.dll", "WebView2Loader.dll", "WebView2-LICENSE.txt")]
+    siblings = [folder / name for name in ("NifeManagerApp.exe", "nifeinstall.dll", "neatui.dll",
+                                           "app.ui.xml", "app.ui.css", "icon.png")]
     for path in siblings:
         assert path.read_bytes() == manager.with_name(path.name).read_bytes(), path
     assert uninstall.is_file() and link.is_file()
     values = run("reg", "query", key, "/reg:64")
     for value in (TITLE, "DisplayVersion", "Publisher", "InstallLocation", "DisplayIcon",
-                  "UninstallString", "EstimatedSize", "Uninstall.exe"):
+                  "UninstallString", "EstimatedSize", "Uninstall.exe", "ManagerPayload"):
         assert value in values, values
+    assert "Neat1" in values, values
     run(uninstall, "--uninstall", "--silent")
     run("reg", "query", key, "/reg:64", expected=1)
     deadline = time.monotonic() + 10

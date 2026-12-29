@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Build the Nife Installation Manager AppImage.
+"""Build the Nife Installation Manager (Neat UI) app directory.
 
-Configures/builds the Linux toolchain targets (nifec, nifeweb, nifeweb-pack,
-nifeinstall), packs manager/web into an NWPK, compiles manager/manager.nife,
-stages the native helpers next to the executable, and runs the pinned
-appimagetool to produce dist/appimage/NifeInstallationManager-<VERSION>-x86_64.AppImage.
+Builds nifec, neatui, and nifeinstall, compiles manager/src/main.nife,
+stages libneatui.so and libnifeinstall.so beside the executable with the UI
+markup, stylesheet, and icon, and validates that no WebFrame library or pack
+is staged. The output directory is portable (AppDir-style with AppRun and a
+desktop entry). Optional --appimage uses a caller-supplied cached appimagetool;
+the script never downloads tools or assets.
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import os
 import re
 import shutil
@@ -26,16 +27,20 @@ VERSION = (REPO / "VERSION").read_text(encoding="utf-8").strip()
 DIST = REPO / "dist"
 TMP_BASE = Path("/tmp/opencode") if Path("/tmp/opencode").is_dir() else None
 
-APPIMAGETOOL_URL = (
-    "https://github.com/AppImage/appimagetool/releases/download/1.9.1/"
-    "appimagetool-x86_64.AppImage"
-)
-APPIMAGETOOL_SHA256 = "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
-
 MANAGER_NAME = "nife-installation-manager"
-PACK_NAME = "manager.nwap"
+NEAT_NAME = "libneatui.so"
 HELPER_NAME = "libnifeinstall.so"
-WEBFRAME_NAME = "libnifeweb.so"
+FORBIDDEN_NAMES = ("libnifeweb.so", "nifeweb.dll", "libnifeweb", "nifewebpack")
+FORBIDDEN_SUFFIXES = (".nwap",)
+NEAT_EXPORTS = (
+    "neatui_abi_version",
+    "neatui_host_create",
+    "neatui_host_wait",
+    "neatui_poll_event",
+    "neatui_host_poll_message",
+    "neatui_host_send_buffer",
+    "neatui_host_destroy",
+)
 HELPER_EXPORTS = (
     "nifeinstall_abi_version",
     "nifeinstall_create",
@@ -44,30 +49,17 @@ HELPER_EXPORTS = (
     "nifeinstall_last_error",
     "nifeinstall_destroy",
 )
-WEBFRAME_SYSTEM_NEEDED = ("libwebkit2gtk-4.1.so.0", "libgtk-3.so.0")
-BUNDLED_RUNTIME_NAMES = (
-    "libcef.",
-    "chrome",
-    "chromium",
-    "icudtl.dat",
-    "libnode.",
-    "node",
-    "nodejs",
-    "webview2loader.dll",
-    "libwebkit",
-    "libjavascriptcore",
-)
 
 DESKTOP_ENTRY = """[Desktop Entry]
 Type=Application
 Name=Nife Installation Manager
 GenericName=Nife Toolchain Manager
-Comment=Install and manage Nife releases, components, and libraries
+Comment=Install and manage Nife releases, components, and libraries with the Neat UI
 Exec=AppRun
 Icon=nife-installation-manager
 Terminal=false
 Categories=Development;Utility;
-Keywords=nife;compiler;toolchain;installer;manager;
+Keywords=nife;compiler;toolchain;installer;manager;neat;
 StartupNotify=true
 """
 
@@ -75,10 +67,11 @@ APPRUN = """#!/bin/sh
 set -eu
 
 HERE="${APPDIR:-$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)}"
-PACK="$HERE/usr/share/nife/installation-manager/manager.nwap"
-export NIFE_MANAGER_ICON="$HERE/usr/share/icons/hicolor/256x256/apps/nife-installation-manager.png"
-exec "$HERE/usr/bin/nife-installation-manager" "$PACK" "$@"
+export NIFE_MANAGER_ICON="$HERE/nife-installation-manager.png"
+exec "$HERE/nife-installation-manager" "$HERE/app.ui.xml" "$HERE/app.ui.css" "$@"
 """
+
+APPIMAGETOOL_SHA256 = "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
 
 
 def log(message: str) -> None:
@@ -94,9 +87,8 @@ def run(
     timeout: float | None = None,
 ) -> subprocess.CompletedProcess[str]:
     argv = [str(part) for part in cmd]
-    pretty = " ".join(argv)
     if not capture:
-        log(f"$ {pretty}")
+        log("$ " + " ".join(argv))
     try:
         result = subprocess.run(
             argv,
@@ -109,13 +101,13 @@ def run(
     except FileNotFoundError as exc:
         raise SystemExit(f"missing required tool: {argv[0]}") from exc
     except subprocess.TimeoutExpired as exc:
-        raise SystemExit(f"command timed out after {timeout}s: {pretty}") from exc
+        raise SystemExit(f"command timed out after {timeout}s: {' '.join(argv)}") from exc
     if result.returncode != 0:
         if capture:
             output = ((result.stdout or "") + (result.stderr or "")).strip()
             if output:
                 print(output[-6000:], file=sys.stderr)
-        raise SystemExit(f"command failed ({result.returncode}): {pretty}")
+        raise SystemExit(f"command failed ({result.returncode}): {' '.join(argv)}")
     return result
 
 
@@ -173,10 +165,23 @@ def defined_exports(path: Path) -> set[str] | None:
     return names
 
 
+def dynamic_undefined(path: Path) -> set[str] | None:
+    nm = shutil.which("nm")
+    if not nm:
+        return None
+    result = run([nm, "-D", "--undefined-only", str(path)], capture=True, timeout=30)
+    names: set[str] = set()
+    for line in result.stdout.splitlines():
+        parts = line.split()
+        if len(parts) >= 2:
+            names.add(parts[-1].split("@")[0])
+    return names
+
+
 def nife_repo(args: argparse.Namespace) -> Path:
     candidate = args.nife_dir or os.environ.get("NIFE_REPO") or (REPO.parent / "nife")
     root = Path(candidate).expanduser().resolve()
-    if not (root / "lib").is_dir() or not (root / "packaging" / "webframe" / "build_bundle.py").is_file():
+    if not (root / "lib").is_dir() or not (root / "tools" / "neat").is_dir():
         raise SystemExit(f"not a Nife source checkout: {root} (use --nife-dir or NIFE_REPO)")
     return root
 
@@ -188,8 +193,8 @@ def find_native_library(roots: Path | list[Path], name: str) -> Path:
         candidates = (
             build / "share" / "nife" / "native" / "linux-x64" / name,
             build / name,
+            build / "native" / "neat" / name,
             build / "native" / "installer" / name,
-            build / "native" / "webframe" / name,
         )
         for candidate in candidates:
             if candidate.is_file():
@@ -209,9 +214,11 @@ def prepare_build(args: argparse.Namespace, work: Path) -> tuple[Path, Path]:
     else:
         repo_build = nife / "build"
         build = repo_build if (repo_build / "CMakeCache.txt").is_file() else work / "build-nife"
+
     if args.helper_dir:
         helper_root = Path(args.helper_dir).expanduser().resolve()
-        find_native_library(helper_root, HELPER_NAME)
+        if not find_native_library(helper_root, HELPER_NAME):
+            raise SystemExit(f"--helper-dir has no {HELPER_NAME}: {helper_root}")
     else:
         helper_root = Path(args.helper_build_dir).expanduser().resolve() if args.helper_build_dir else REPO / "build"
 
@@ -226,136 +233,44 @@ def prepare_build(args: argparse.Namespace, work: Path) -> tuple[Path, Path]:
             configure += ["-DCMAKE_BUILD_TYPE=Release", "-DBUILD_TESTING=OFF"]
         configure += ["-DNIFE_WEBFRAME_REQUIRE_WEBKITGTK=ON"]
         run(configure)
-        run(["cmake", "--build", str(build), "--target", "nifec", "nifeweb", "nifeweb-pack", "--parallel"])
+        run(["cmake", "--build", str(build), "--target", "nifec", "neatui", "--parallel"])
         if not args.helper_dir:
-            run(["cmake", "-S", str(REPO), "-B", str(helper_root), "-DCMAKE_BUILD_TYPE=Release"])
+            helper_configure = ["cmake", "-S", str(REPO), "-B", str(helper_root), "-DCMAKE_BUILD_TYPE=Release"]
+            run(helper_configure)
             run(["cmake", "--build", str(helper_root), "--target", "nifeinstall", "--parallel"])
 
-    for name in ("nifec", "nifeweb-pack"):
-        if not (build / name).is_file():
-            raise SystemExit(
-                f"missing build artifact {build / name}; "
-                + ("run without --skip-build" if args.skip_build else "build failed")
-            )
+    if not (build / "nifec").is_file():
+        raise SystemExit(f"missing build artifact {build / 'nifec'}")
     return build, helper_root
+
+
+def validate_helper(path: Path, exports: tuple[str, ...]) -> None:
+    if not path.read_bytes().startswith(b"\x7fELF"):
+        raise SystemExit(f"{path} is not an ELF shared library")
+    names = defined_exports(path)
+    if names is not None:
+        missing = sorted(set(exports) - names)
+        if missing:
+            raise SystemExit(f"{path.name} is missing required exports: {', '.join(missing)}")
 
 
 def stage_native(build: Path, helper_root: Path, work: Path) -> Path:
     native = work / "native" / "linux-x64"
-    if native.exists():
-        shutil.rmtree(native)
-    native.mkdir(parents=True)
-
-    for roots, name in ((build, WEBFRAME_NAME), (helper_root, HELPER_NAME)):
+    native.mkdir(parents=True, exist_ok=True)
+    for roots, name, exports in ((build, NEAT_NAME, NEAT_EXPORTS), (helper_root, HELPER_NAME, HELPER_EXPORTS)):
         source = find_native_library(roots, name)
         destination = native / name
         shutil.copy2(source, destination)
-        if not destination.read_bytes().startswith(b"\x7fELF"):
-            raise SystemExit(f"{destination} is not an ELF library (source: {source})")
+        validate_helper(destination, exports)
         log(f"staged {name} from {source}")
-
-    needed = readelf_needed(native / WEBFRAME_NAME)
+    needed = readelf_needed(native / NEAT_NAME)
     if needed is None:
-        data = (native / WEBFRAME_NAME).read_bytes()
-        missing = [name for name in WEBFRAME_SYSTEM_NEEDED if name.encode() not in data]
-    else:
-        missing = [name for name in WEBFRAME_SYSTEM_NEEDED if name not in needed]
-    if missing:
-        raise SystemExit(
-            "libnifeweb.so is the unsupported stub (missing system "
-            f"{', '.join(missing)}); install WebKitGTK 4.1 and GTK 3 development "
-            "packages and rebuild with -DNIFE_WEBFRAME_REQUIRE_WEBKITGTK=ON"
-        )
-
-    exports = defined_exports(native / HELPER_NAME)
-    if exports is not None:
-        absent = sorted(set(HELPER_EXPORTS) - exports)
-        if absent:
-            raise SystemExit(
-                f"{HELPER_NAME} does not export required installer symbols: {', '.join(absent)}"
-            )
+        data = (native / NEAT_NAME).read_bytes()
+        if b"libgtk-3.so.0" not in data:
+            raise SystemExit("libneatui.so is the unsupported stub (missing libgtk-3.so.0)")
+    elif "libgtk-3.so.0" not in needed:
+        raise SystemExit("libneatui.so is the unsupported stub (missing libgtk-3.so.0)")
     return native
-
-
-def pack_manager_web(pack_tool: Path, work: Path) -> Path:
-    pack = work / PACK_NAME
-    run([str(pack_tool), "pack", "manager", "-o", str(pack)], cwd=REPO, timeout=120)
-    if not pack.is_file():
-        raise SystemExit(f"nifeweb-pack did not write {pack}")
-    if not pack.read_bytes().startswith(b"NWPK"):
-        raise SystemExit(f"{pack} is not an NWPK asset pack")
-
-    inspected = run([str(pack_tool), "inspect", str(pack), "--json"], cwd=work, capture=True, timeout=60)
-    try:
-        info = json.loads(inspected.stdout)
-    except json.JSONDecodeError as exc:
-        raise SystemExit(f"nifeweb-pack inspect returned invalid JSON: {exc}") from exc
-    if info.get("entry") != "index.html":
-        raise SystemExit(f"manager pack entry is {info.get('entry')!r}, expected 'index.html'")
-    paths = {entry.get("path") for entry in info.get("entries", []) if isinstance(entry, dict)}
-    required = {"index.html", "app.css", "app.js", "icon.svg"}
-    missing = sorted(required - paths)
-    if missing:
-        raise SystemExit(f"manager pack is missing assets: {', '.join(missing)}")
-    log(f"packed manager web: {pack.stat().st_size} bytes, {len(paths)} entries")
-    return pack
-
-
-def assemble_appdir(work: Path, build: Path, native: Path, nife: Path) -> Path:
-    appdir = work / "AppDir"
-    if appdir.exists():
-        shutil.rmtree(appdir)
-
-    usr_bin = appdir / "usr" / "bin"
-    usr_share = appdir / "usr" / "share"
-    applications = usr_share / "applications"
-    icons = usr_share / "icons" / "hicolor" / "256x256" / "apps"
-    manager_share = usr_share / "nife" / "installation-manager"
-    for directory in (usr_bin, applications, icons, manager_share):
-        directory.mkdir(parents=True, exist_ok=True)
-
-    pack = pack_manager_web(build / "nifeweb-pack", work)
-    shutil.copy2(pack, manager_share / PACK_NAME)
-    os.chmod(manager_share / PACK_NAME, 0o644)
-
-    executable = usr_bin / MANAGER_NAME
-    run([
-        str(build / "nifec"),
-        "--target", "linux-x64",
-        "--lib-dir", str(nife / "lib"),
-        "--native-dir", str(native),
-        "-o", str(executable),
-        str(REPO / "manager" / "manager.nife"),
-    ], cwd=REPO, timeout=300)
-    if not executable.is_file():
-        raise SystemExit(f"nifec did not produce {executable}")
-    os.chmod(executable, 0o755)
-
-    # nifec stages imported native libraries beside the output; copy the
-    # verified helpers explicitly so staging layout changes cannot drop them.
-    for name in (WEBFRAME_NAME, HELPER_NAME):
-        destination = usr_bin / name
-        shutil.copy2(native / name, destination)
-        os.chmod(destination, 0o644)
-
-    icon_source = REPO / "manager" / "desktop" / "nife-installation-manager.png"
-    if not icon_source.is_file():
-        raise SystemExit(f"missing manager icon: {icon_source}")
-    for destination in (appdir / "nife-installation-manager.png", icons / "nife-installation-manager.png"):
-        shutil.copy2(icon_source, destination)
-        os.chmod(destination, 0o644)
-
-    for destination in (
-        appdir / "nife-installation-manager.desktop",
-        applications / "nife-installation-manager.desktop",
-    ):
-        destination.write_text(DESKTOP_ENTRY, encoding="utf-8")
-        os.chmod(destination, 0o644)
-
-    apprun = appdir / "AppRun"
-    apprun.write_text(APPRUN, encoding="utf-8")
-    os.chmod(apprun, 0o755)
-    return appdir
 
 
 def check_png_icon(path: Path) -> None:
@@ -367,118 +282,66 @@ def check_png_icon(path: Path) -> None:
         raise SystemExit(f"{path} is {width}x{height}, expected 256x256")
 
 
-def check_no_bundled_runtime(root: Path) -> None:
-    for entry in root.rglob("*"):
-        if not entry.is_file():
-            continue
-        name = entry.name.lower()
-        if any(pattern in name for pattern in BUNDLED_RUNTIME_NAMES):
-            raise SystemExit(f"bundled runtime artifact found: {entry}")
-
-
 def validate_appdir(appdir: Path, native: Path) -> None:
     required = [
         appdir / "AppRun",
-        appdir / "nife-installation-manager.desktop",
+        appdir / "app.ui.xml",
+        appdir / "app.ui.css",
+        appdir / "icon.png",
+        appdir / MANAGER_NAME,
+        appdir / NEAT_NAME,
+        appdir / HELPER_NAME,
         appdir / "nife-installation-manager.png",
-        appdir / "usr" / "bin" / MANAGER_NAME,
-        appdir / "usr" / "bin" / WEBFRAME_NAME,
-        appdir / "usr" / "bin" / HELPER_NAME,
-        appdir / "usr" / "share" / "nife" / "installation-manager" / PACK_NAME,
-        appdir / "usr" / "share" / "applications" / "nife-installation-manager.desktop",
-        appdir / "usr" / "share" / "icons" / "hicolor" / "256x256" / "apps" / "nife-installation-manager.png",
+        appdir / "nife-installation-manager.desktop",
     ]
     for path in required:
         if not path.is_file():
-            raise SystemExit(f"AppDir is missing {path.relative_to(appdir)}")
-
-    for path, mode in ((appdir / "AppRun", 0o111), (appdir / "usr" / "bin" / MANAGER_NAME, 0o111)):
-        if (path.stat().st_mode & mode) != mode:
+            raise SystemExit(f"app directory is missing {path.relative_to(appdir)}")
+    for path in (appdir / "AppRun", appdir / MANAGER_NAME):
+        if (path.stat().st_mode & 0o111) != 0o111:
             raise SystemExit(f"{path.relative_to(appdir)} is not executable")
-
-    executable = appdir / "usr" / "bin" / MANAGER_NAME
+    executable = appdir / MANAGER_NAME
     if not executable.read_bytes().startswith(b"\x7fELF"):
         raise SystemExit(f"{executable.relative_to(appdir)} is not an ELF executable")
-    pack = appdir / "usr" / "share" / "nife" / "installation-manager" / PACK_NAME
-    if not pack.read_bytes().startswith(b"NWPK"):
-        raise SystemExit(f"{pack.relative_to(appdir)} is not an NWPK pack")
-
-    for name in (WEBFRAME_NAME, HELPER_NAME):
-        staged = appdir / "usr" / "bin" / name
-        if not staged.read_bytes().startswith(b"\x7fELF"):
-            raise SystemExit(f"{staged.relative_to(appdir)} is not an ELF library")
+    for name in (NEAT_NAME, HELPER_NAME):
+        staged = appdir / name
         if staged.read_bytes() != (native / name).read_bytes():
             raise SystemExit(f"{staged.relative_to(appdir)} differs from the verified helper")
-
-    needed_webframe = readelf_needed(appdir / "usr" / "bin" / WEBFRAME_NAME)
-    if needed_webframe is None:
-        data = (appdir / "usr" / "bin" / WEBFRAME_NAME).read_bytes()
-        missing = [name for name in WEBFRAME_SYSTEM_NEEDED if name.encode() not in data]
-    else:
-        missing = [name for name in WEBFRAME_SYSTEM_NEEDED if name not in needed_webframe]
-    if missing:
-        raise SystemExit(
-            "packaged libnifeweb.so is the unsupported stub (missing system "
-            f"{', '.join(missing)})"
-        )
-
-    needed_manager = readelf_needed(executable)
-    if needed_manager is None:
+    needed = readelf_needed(executable)
+    if needed is None:
         data = executable.read_bytes()
-        missing_libs = [name for name in (WEBFRAME_NAME, HELPER_NAME) if name.encode() not in data]
+        missing_libs = [name for name in (NEAT_NAME, HELPER_NAME) if name.encode() not in data]
         if b"$ORIGIN" not in data:
             raise SystemExit("packaged manager lacks an $ORIGIN RUNPATH")
+        if b"libnifeweb" in data.lower():
+            raise SystemExit("packaged manager references libnifeweb")
     else:
-        missing_libs = [name for name in (WEBFRAME_NAME, HELPER_NAME) if name not in needed_manager]
+        missing_libs = [name for name in (NEAT_NAME, HELPER_NAME) if name not in needed]
+        if any("webframe" in name.lower() or "nifeweb" in name.lower() for name in needed):
+            raise SystemExit(f"packaged manager links a WebFrame library: {sorted(needed)}")
         runpaths = readelf_runpaths(executable) or []
         if "$ORIGIN" not in runpaths:
             raise SystemExit(f"packaged manager RUNPATH is {runpaths!r}, expected $ORIGIN")
     if missing_libs:
-        raise SystemExit(
-            "packaged manager executable lacks DT_NEEDED entries: " + ", ".join(missing_libs)
-        )
-
+        raise SystemExit("packaged manager lacks DT_NEEDED entries: " + ", ".join(missing_libs))
+    undefined = dynamic_undefined(executable)
+    if undefined is not None and any("nifeweb" in name.lower() for name in undefined):
+        raise SystemExit("packaged manager has undefined WebFrame symbols")
+    for entry in appdir.rglob("*"):
+        name = entry.name.lower()
+        if any(token in name for token in FORBIDDEN_NAMES) or name.endswith(FORBIDDEN_SUFFIXES):
+            raise SystemExit(f"forbidden WebFrame artifact staged: {entry.relative_to(appdir)}")
+    check_png_icon(appdir / "icon.png")
     check_png_icon(appdir / "nife-installation-manager.png")
     desktop = (appdir / "nife-installation-manager.desktop").read_text(encoding="utf-8")
-    for line in (
-        "Name=Nife Installation Manager",
-        "Exec=AppRun",
-        "Icon=nife-installation-manager",
-        "Terminal=false",
-    ):
+    for line in ("Name=Nife Installation Manager", "Exec=AppRun", "Icon=nife-installation-manager", "Terminal=false"):
         if line not in desktop.splitlines():
-            raise SystemExit(f"manager desktop entry is missing {line!r}")
-    if (appdir / "nife-installation-manager.desktop").read_bytes() != (
-        appdir / "usr" / "share" / "applications" / "nife-installation-manager.desktop"
-    ).read_bytes():
-        raise SystemExit("root and applications desktop entries differ")
-
-    check_no_bundled_runtime(appdir)
-    log("validated AppDir: WebKitGTK/GTK helper deps present, manager links both helpers, no bundled runtime")
-
-
-def resolve_appimagetool(args: argparse.Namespace, work: Path) -> Path:
-    explicit = args.appimagetool or os.environ.get("APPIMAGETOOL")
-    if explicit:
-        tool = Path(explicit).expanduser().resolve()
-        if not tool.is_file():
-            raise SystemExit(f"appimagetool does not exist: {tool}")
-    else:
-        tool = work / "appimagetool-x86_64.AppImage"
-        log(f"downloading {APPIMAGETOOL_URL}")
-        run([
-            "curl", "-fL", "--retry", "3", "--connect-timeout", "20",
-            "--max-time", "240", "-o", str(tool), APPIMAGETOOL_URL,
-        ], timeout=300)
-        os.chmod(tool, 0o755)
-    actual = sha256_file(tool)
-    if actual != APPIMAGETOOL_SHA256:
-        raise SystemExit(
-            f"appimagetool sha256 mismatch: got {actual}, expected {APPIMAGETOOL_SHA256}"
-        )
-    if not os.access(tool, os.X_OK):
-        os.chmod(tool, 0o755)
-    return tool
+            raise SystemExit(f"desktop entry is missing {line!r}")
+    xml = (appdir / "app.ui.xml").read_text(encoding="utf-8")
+    for node_id in ("release-0", "release-7", "comp-compiler", "comp-lib-47", "component-filter", "progress", "install"):
+        if f'id="{node_id}"' not in xml:
+            raise SystemExit(f"app.ui.xml is missing required id {node_id!r}")
+    log("validated app directory: manager links Neat + installer helpers, no WebFrame assets")
 
 
 def resolve_output(args: argparse.Namespace) -> Path:
@@ -487,10 +350,99 @@ def resolve_output(args: argparse.Namespace) -> Path:
         if not output.is_absolute():
             output = REPO / output
         return output.resolve()
-    return (DIST / "appimage" / f"NifeInstallationManager-{VERSION}-x86_64.AppImage").resolve()
+    return (DIST / "linux" / "nife-installation-manager").resolve()
 
 
-def build_appimage(tool: Path, appdir: Path, output: Path) -> None:
+def validate_output_target(output: Path) -> None:
+    repo = REPO.resolve()
+    home = Path.home().resolve()
+    if output == Path(output.anchor) or output == repo or output == home:
+        raise SystemExit(f"refusing unsafe --output path: {output}")
+    if output in repo.parents or output in home.parents:
+        raise SystemExit(f"refusing --output path containing the repository or home: {output}")
+    if output.is_symlink():
+        raise SystemExit(f"refusing symlink --output path: {output}")
+    if output.exists():
+        if not output.is_dir():
+            raise SystemExit(f"--output exists and is not a directory: {output}")
+        if any(output.iterdir()):
+            recognized = (
+                output / "AppRun",
+                output / "nife-installation-manager.desktop",
+                output / MANAGER_NAME,
+            )
+            if not all(path.is_file() for path in recognized):
+                raise SystemExit(
+                    f"refusing to replace existing non-manager directory {output}; "
+                    "choose a new or empty --output directory"
+                )
+
+
+def publish_appdir(stage: Path, output: Path) -> None:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temp_dest = Path(tempfile.mkdtemp(prefix=f".{output.name}-", dir=str(output.parent)))
+    try:
+        final = temp_dest / "app"
+        shutil.copytree(stage, final)
+        if output.exists():
+            shutil.rmtree(output)
+        os.replace(final, output)
+    finally:
+        shutil.rmtree(temp_dest, ignore_errors=True)
+
+
+def build_appdir(appdir: Path, build: Path, native: Path, work: Path, nife: Path) -> None:
+    appdir.mkdir(parents=True)
+
+    executable = appdir / MANAGER_NAME
+    run([
+        str(build / "nifec"),
+        "--target", "linux-x64",
+        "--lib-dir", str(nife / "lib"),
+        "--native-dir", str(native),
+        "-o", str(executable),
+        str(REPO / "manager" / "src" / "main.nife"),
+        str(REPO / "manager" / "src" / "manager_core.nife"),
+    ], cwd=REPO, timeout=300)
+    if not executable.is_file():
+        raise SystemExit(f"nifec did not produce {executable}")
+    os.chmod(executable, 0o755)
+
+    for name in (NEAT_NAME, HELPER_NAME):
+        shutil.copy2(native / name, appdir / name)
+        os.chmod(appdir / name, 0o644)
+
+    for name in ("app.ui.xml", "app.ui.css"):
+        source = REPO / "manager" / name
+        if not source.is_file():
+            raise SystemExit(f"missing manager asset: {source}")
+        shutil.copy2(source, appdir / name)
+        os.chmod(appdir / name, 0o644)
+
+    icon_source = REPO / "manager" / "icon.png"
+    if not icon_source.is_file():
+        raise SystemExit(f"missing manager asset: {icon_source}")
+    for destination in (appdir / "icon.png", appdir / "nife-installation-manager.png"):
+        shutil.copy2(icon_source, destination)
+        os.chmod(destination, 0o644)
+
+    desktop = appdir / "nife-installation-manager.desktop"
+    desktop.write_text(DESKTOP_ENTRY, encoding="utf-8")
+    os.chmod(desktop, 0o644)
+    apprun = appdir / "AppRun"
+    apprun.write_text(APPRUN, encoding="utf-8")
+    os.chmod(apprun, 0o755)
+    validate_appdir(appdir, native)
+
+
+def make_appimage(appdir: Path, output: Path, tool: Path) -> None:
+    actual = sha256_file(tool)
+    if actual != APPIMAGETOOL_SHA256:
+        raise SystemExit(
+            f"appimagetool sha256 mismatch: got {actual}, expected {APPIMAGETOOL_SHA256}"
+        )
+    if not os.access(tool, os.X_OK):
+        os.chmod(tool, 0o755)
     if output.exists():
         output.unlink()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -506,27 +458,18 @@ def build_appimage(tool: Path, appdir: Path, output: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--nife-dir", type=Path, help="Nife source checkout (default: NIFE_REPO or ../nife)")
-    parser.add_argument(
-        "--build-dir",
-        type=Path,
-        help="existing Nife CMake build directory (default: Nife repo/build if configured, else a temporary build)",
-    )
+    parser.add_argument("--build-dir", type=Path, help="existing Nife CMake build directory (nifec + libneatui.so)")
     parser.add_argument("--helper-build-dir", type=Path, help="helper CMake build directory (default: repo build/)")
     parser.add_argument("--helper-dir", type=Path, help="directory containing a prebuilt libnifeinstall.so")
-    parser.add_argument("--output", type=Path, help="output AppImage path")
-    parser.add_argument(
-        "--appimagetool",
-        type=Path,
-        help="path to a pinned appimagetool.AppImage (overrides APPIMAGETOOL env and download)",
-    )
-    parser.add_argument(
-        "--skip-build", "--no-build",
-        dest="skip_build",
-        action="store_true",
-        help="skip CMake configure/build and use existing artifacts",
-    )
-    parser.add_argument("--keep-temp", action="store_true", help="keep the temporary staging directory")
+    parser.add_argument("--output", type=Path, help="output app directory (default dist/linux/nife-installation-manager)")
+    parser.add_argument("--skip-build", "--no-build", dest="skip_build", action="store_true",
+                        help="skip CMake configure/build and use existing artifacts")
+    parser.add_argument("--appimage", type=Path, help="optional output AppImage path (requires --appimagetool)")
+    parser.add_argument("--appimagetool", type=Path, help="cached appimagetool AppImage path for --appimage")
+    parser.add_argument("--keep-temp", action="store_true", help="keep temporary staging directory")
     args = parser.parse_args()
+    if args.appimage and not args.appimagetool:
+        raise SystemExit("--appimage requires --appimagetool PATH (no network download)")
 
     if TMP_BASE is not None:
         TMP_BASE.mkdir(parents=True, exist_ok=True)
@@ -535,13 +478,22 @@ def main() -> int:
         nife = nife_repo(args)
         build, helper_root = prepare_build(args, temp)
         native = stage_native(build, helper_root, temp)
-        appdir = assemble_appdir(temp, build, native, nife)
-        validate_appdir(appdir, native)
-        tool = resolve_appimagetool(args, temp)
         output = resolve_output(args)
-        build_appimage(tool, appdir, output)
-        size = output.stat().st_size
-        log(f"wrote {display_path(output)} ({size} bytes)")
+        validate_output_target(output)
+        stage = temp / "AppDir"
+        build_appdir(stage, build, native, temp, nife)
+        publish_appdir(stage, output)
+        log(f"wrote portable app directory {display_path(output)}")
+        if args.appimage:
+            appimage = Path(args.appimage).expanduser()
+            if not appimage.is_absolute():
+                appimage = REPO / appimage
+            appimage = appimage.resolve()
+            tool = Path(args.appimagetool).expanduser()
+            if not tool.is_absolute():
+                tool = REPO / tool
+            make_appimage(output, appimage, tool.resolve())
+            log(f"wrote AppImage {display_path(appimage)}")
         print(output)
         return 0
     finally:

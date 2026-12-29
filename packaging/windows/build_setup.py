@@ -14,8 +14,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT_DIR = Path(__file__).resolve().parent
 SIDECARS = (
-    "NifeManagerHost.exe", "manager.nwap", "nifeinstall.dll", "nifeweb.dll",
-    "WebView2Loader.dll", "WebView2-LICENSE.txt",
+    "NifeManagerApp.exe", "nifeinstall.dll", "neatui.dll",
+    "app.ui.xml", "app.ui.css", "icon.png",
 )
 REQUIRED_TOOLS = (
     "x86_64-w64-mingw32-g++",
@@ -75,15 +75,15 @@ def check_inputs(manager: Path, icon: Path, version: str) -> None:
     for path in (manager, *(manager.parent / name for name in SIDECARS)):
         if path.is_symlink() or not path.is_file() or not path.stat().st_size:
             raise BuildError(f"missing, linked or empty manager payload: {path}")
+        if path.suffix.lower() not in (".exe", ".dll"):
+            continue
         with path.open("rb") as stream:
             header = stream.read(64)
-            if path.name == "manager.nwap":
-                if len(header) < 32 or not header.startswith(b"NWPK\x01\x00\x00\x00"):
-                    raise BuildError(f"invalid NWPK v1 pack: {path}")
-            elif path.name != "WebView2-LICENSE.txt":
-                stream.seek(int.from_bytes(header[60:64], "little"))
-                if not header.startswith(b"MZ") or stream.read(6) != b"PE\0\0\x64\x86":
-                    raise BuildError(f"invalid x64 PE file: {path}")
+            if len(header) < 64 or not header.startswith(b"MZ"):
+                raise BuildError(f"invalid x64 PE file: {path}")
+            stream.seek(int.from_bytes(header[60:64], "little"))
+            if stream.read(6) != b"PE\0\0\x64\x86":
+                raise BuildError(f"invalid x64 PE file: {path}")
 
 
 def generate_resources(gen_dir: Path, manager: Path, icon: Path, version: str) -> Path:

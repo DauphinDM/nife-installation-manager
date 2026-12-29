@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic checks for the native Neat Nife Installation Manager."""
+"""Deterministic checks for the Neat Nife Installation Manager."""
 from __future__ import annotations
 
 import argparse
@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 NIFE_REPO = Path(os.environ.get("NIFE_REPO", ROOT.parent / "nife")).resolve()
-MANAGER_NATIVE = ROOT / "manager-native"
+MANAGER_DIR = ROOT / "manager"
 HELPERS = ("libneatui.so", "libnifeinstall.so")
 FORBIDDEN = ("libnifeweb.so", "nifeweb.dll", ".nwap")
 
@@ -29,7 +29,7 @@ REQUIRED_IDS = (
     "set-default", "open-folder", "banner", "banner-text", "banner-dismiss",
     "release-title", "release-notes", "badge-channel", "badge-state", "release-meta",
     "root-path", "root-hint", "status-text", "progress", "release-list",
-    "components-count", "components-note", "components-scroll",
+    "components-count", "components-note", "components-scroll", "component-filter",
 )
 for _i in range(8):
     REQUIRED_IDS += (f"release-slot-{_i}", f"release-{_i}", f"release-{_i}-channel",
@@ -159,13 +159,13 @@ def check_elf_no_webframe(executable: Path, where: str) -> None:
 
 def build_manager_app(nifec: Path, native_dir: Path, out_dir: Path, target: str = "linux-x64") -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
-    executable = out_dir / ("nife-installation-manager-native" if target == "linux-x64"
-                            else "nife-installation-manager-native.exe")
+    executable = out_dir / ("nife-installation-manager" if target == "linux-x64"
+                            else "nife-installation-manager.exe")
     proc = run([
         nifec, "--target", target, "--lib-dir", NIFE_REPO / "lib", "--native-dir", native_dir,
         "-o", executable,
-        MANAGER_NATIVE / "src" / "main.nife",
-        MANAGER_NATIVE / "src" / "manager_core.nife",
+        MANAGER_DIR / "src" / "main.nife",
+        MANAGER_DIR / "src" / "manager_core.nife",
     ], timeout=240)
     if not executable.is_file():
         raise AssertionError(f"nifec did not produce {executable}: {proc.stdout} {proc.stderr}")
@@ -173,8 +173,8 @@ def build_manager_app(nifec: Path, native_dir: Path, out_dir: Path, target: str 
 
 
 def check_sources() -> None:
-    main_src = (MANAGER_NATIVE / "src" / "main.nife").read_text(encoding="utf-8")
-    core_src = (MANAGER_NATIVE / "src" / "manager_core.nife").read_text(encoding="utf-8")
+    main_src = (MANAGER_DIR / "src" / "main.nife").read_text(encoding="utf-8")
+    core_src = (MANAGER_DIR / "src" / "manager_core.nife").read_text(encoding="utf-8")
     for source_name, source in (("main.nife", main_src), ("manager_core.nife", core_src)):
         if re.search(r"^\s*using\s+WebFrame\s*;", source, re.M):
             raise AssertionError(f"{source_name} imports WebFrame")
@@ -182,6 +182,10 @@ def check_sources() -> None:
             raise AssertionError(f"{source_name} references WebFrame/.nwap")
     if "using Neat;" not in main_src or "nifeinstall_send" not in main_src:
         raise AssertionError("main.nife must use Neat and the nifeinstall ABI")
+    if "manager/app.ui.xml" not in main_src or "manager/app.ui.css" not in main_src:
+        raise AssertionError("main.nife fallback UI paths must use manager/ assets")
+    if "component-filter" not in main_src:
+        raise AssertionError("main.nife must handle the component-filter input")
     vis_start = main_src.find("private bool AppendVisibilityItem")
     vis_end = main_src.find("private void SendVisibilityList", vis_start)
     if vis_start < 0 or vis_end <= vis_start:
@@ -199,14 +203,14 @@ def check_sources() -> None:
 
 
 def check_ui_assets(work: Path) -> None:
-    xml_path = MANAGER_NATIVE / "app.ui.xml"
-    css_path = MANAGER_NATIVE / "app.ui.css"
-    icon_path = MANAGER_NATIVE / "icon.png"
+    xml_path = MANAGER_DIR / "app.ui.xml"
+    css_path = MANAGER_DIR / "app.ui.css"
+    icon_path = MANAGER_DIR / "icon.png"
     for path in (xml_path, css_path, icon_path):
         if not path.is_file() or path.stat().st_size == 0:
-            raise AssertionError(f"missing native manager asset: {path.relative_to(ROOT)}")
+            raise AssertionError(f"missing manager asset: {path.relative_to(ROOT)}")
     if not icon_path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
-        raise AssertionError("manager-native/icon.png is not a PNG")
+        raise AssertionError("manager/icon.png is not a PNG")
     tree = ET.parse(xml_path)
     root = tree.getroot()
     if root.tag != "ui":
@@ -219,7 +223,7 @@ def check_ui_assets(work: Path) -> None:
                 raise AssertionError(f"duplicate id in app.ui.xml: {node_id}")
             elements[node_id] = element
         if element.tag in ("webview", "webframe"):
-            raise AssertionError("native manager markup must not contain webview/webframe")
+            raise AssertionError("manager markup must not contain webview/webframe")
     missing = [node_id for node_id in REQUIRED_IDS if node_id not in elements]
     if missing:
         raise AssertionError(f"app.ui.xml missing required ids: {missing[:12]}")
@@ -230,6 +234,12 @@ def check_ui_assets(work: Path) -> None:
     for node_id in ("comp-compiler", "comp-lib-0", "comp-lib-47"):
         if elements[node_id].tag != "checkbox":
             raise AssertionError(f"{node_id} must be a checkbox")
+    if elements["component-filter"].tag != "input":
+        raise AssertionError("component-filter must be an input")
+    if elements["component-filter"].attrib.get("type") != "search":
+        raise AssertionError("component-filter must be a search input")
+    if elements["component-filter"].attrib.get("placeholder") != "Filter components":
+        raise AssertionError("component-filter must have the Filter components placeholder")
     if elements["progress"].tag != "progress" or elements["progress"].attrib.get("max") != "100":
         raise AssertionError("progress must be a 0..100 progress bar")
     css = css_path.read_text(encoding="utf-8")
@@ -237,6 +247,8 @@ def check_ui_assets(work: Path) -> None:
         raise AssertionError("app.ui.css must define .hidden { display: none; }")
     if ".neat-theme-light" not in css:
         raise AssertionError("app.ui.css must include light theme variable overrides")
+    if ".filter-input" not in css:
+        raise AssertionError("app.ui.css must style .filter-input")
     preview = work / "ui-preview"
     run([sys.executable, NIFE_REPO / "tools" / "neat" / "neat.py", "build", xml_path,
          "--css", css_path, "-o", preview], timeout=60)
@@ -247,7 +259,7 @@ def check_ui_assets(work: Path) -> None:
 def check_native_doc_probe(work: Path) -> None:
     compiler = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
     if not compiler:
-        print("neat_manager: native doc probe skipped (no C++ compiler)")
+        print("manager: native doc probe skipped (no C++ compiler)")
         return
     source = work / "neat_doc_probe.cpp"
     source.write_text(
@@ -262,8 +274,8 @@ def check_native_doc_probe(work: Path) -> None:
         '  if (!doc->root || doc->root->rect.w != 1200 || doc->root->rect.h != 780) return 2;\n'
         '  if (argc > 3 && doc->root->style.bg != argv[3]) return 6;\n'
         '  const char *ids[] = {"release-list", "release-0", "release-slot-0", "comp-compiler",\n'
-        '    "comp-lib-0", "comp-lib-47", "progress", "install", "banner"};\n'
-        '  for (int i = 0; i < 9; ++i) if (!neatu::findById(*doc, ids[i])) {\n'
+        '    "comp-lib-0", "comp-lib-47", "component-filter", "progress", "install", "banner"};\n'
+        '  for (int i = 0; i < 10; ++i) if (!neatu::findById(*doc, ids[i])) {\n'
         '    std::fprintf(stderr, "missing id %s\\n", ids[i]); return 3;\n'
         '  }\n'
         '  auto *releaseSlot = neatu::findById(*doc, "release-slot-0");\n'
@@ -287,15 +299,15 @@ def check_native_doc_probe(work: Path) -> None:
     probe = work / "neat_doc_probe"
     run([compiler, "-std=c++20", "-I", NIFE_REPO / "native" / "neat", source,
          NIFE_REPO / "native" / "neat" / "neat_doc.cpp", "-o", probe], timeout=120)
-    proc = run([probe, MANAGER_NATIVE / "app.ui.xml", MANAGER_NATIVE / "app.ui.css", "#101722"], timeout=30)
+    proc = run([probe, MANAGER_DIR / "app.ui.xml", MANAGER_DIR / "app.ui.css", "#101722"], timeout=30)
     if "neat-doc-probe: ok" not in proc.stdout:
         raise AssertionError(f"native doc probe did not report ok: {proc.stdout} {proc.stderr}")
     light_xml = work / "app.light.ui.xml"
     light_xml.write_text(
-        (MANAGER_NATIVE / "app.ui.xml").read_text(encoding="utf-8").replace('theme="dark"', 'theme="light"', 1),
+        (MANAGER_DIR / "app.ui.xml").read_text(encoding="utf-8").replace('theme="dark"', 'theme="light"', 1),
         encoding="utf-8",
     )
-    proc = run([probe, light_xml, MANAGER_NATIVE / "app.ui.css", "#f1f6fc"], timeout=30)
+    proc = run([probe, light_xml, MANAGER_DIR / "app.ui.css", "#f1f6fc"], timeout=30)
     if "neat-doc-probe: ok" not in proc.stdout:
         raise AssertionError(f"native doc light probe did not report ok: {proc.stdout} {proc.stderr}")
     cmd_source = work / "host_command_probe.cpp"
@@ -329,32 +341,32 @@ int main() {
 
 
 def check_core_tests(nifec: Path, build_dir: Path, work: Path, args) -> None:
-    core_sources = [ROOT / "tests" / "apps" / "native_manager_core.nife",
-                    MANAGER_NATIVE / "src" / "manager_core.nife"]
+    core_sources = [ROOT / "tests" / "apps" / "manager_core.nife",
+                    MANAGER_DIR / "src" / "manager_core.nife"]
     linux_bin = work / "core_test"
     run([nifec, "--target", "linux-x64", "--lib-dir", NIFE_REPO / "lib", "-o", linux_bin, *core_sources],
         timeout=180)
     proc = run([linux_bin], timeout=60)
-    if "native-manager-core: ok" not in proc.stdout:
+    if "manager-core: ok" not in proc.stdout:
         raise AssertionError(f"Linux core test did not report ok: {proc.stdout} {proc.stderr}")
-    print("neat_manager: Linux core/state/protocol tests passed")
+    print("manager: Linux core/state/protocol tests passed")
 
     windows_bin = work / "core_test.exe"
     run([nifec, "--target", "windows-x64", "--lib-dir", NIFE_REPO / "lib", "-o", windows_bin, *core_sources],
         timeout=180)
     if args.no_windows:
-        print("neat_manager: Windows core compile passed; Wine run skipped (--no-windows)")
+        print("manager: Windows core compile passed; Wine run skipped (--no-windows)")
         return
     wine = shutil.which("wine")
     if not wine:
-        print("neat_manager: Windows core compile passed; Wine unavailable, run skipped")
+        print("manager: Windows core compile passed; Wine unavailable, run skipped")
         return
     env = os.environ.copy()
     env["WINEDEBUG"] = "-all"
     proc = run([wine, windows_bin], env=env, timeout=90)
-    if "native-manager-core: ok" not in proc.stdout:
+    if "manager-core: ok" not in proc.stdout:
         raise AssertionError(f"Windows core test did not report ok: {proc.stdout} {proc.stderr}")
-    print("neat_manager: Windows core test passed under Wine")
+    print("manager: Windows core test passed under Wine")
 
 
 def check_linux_build(nifec: Path, build_helpers: Path, work: Path) -> None:
@@ -368,8 +380,8 @@ def check_linux_build(nifec: Path, build_helpers: Path, work: Path) -> None:
             raise AssertionError(f"staged {name} differs from build helper")
     entries = sorted(path.name for path in out.iterdir())
     check_no_forbidden([out / name for name in entries], "nifec output")
-    check_elf_no_webframe(executable, "native manager executable")
-    print("neat_manager: Linux app build/staging passed")
+    check_elf_no_webframe(executable, "manager executable")
+    print("manager: Linux app build/staging passed")
 
 
 def check_windows_build(nifec: Path, build_dir: Path, win_native: Path | None, work: Path) -> None:
@@ -379,7 +391,7 @@ def check_windows_build(nifec: Path, build_dir: Path, win_native: Path | None, w
         if (candidate / "neatui.dll").is_file():
             native = candidate
     if native is None or not (native / "neatui.dll").is_file():
-        print("neat_manager: Windows app compile skipped (no Windows neatui.dll staged)")
+        print("manager: Windows app compile skipped (no Windows neatui.dll staged)")
         return
     out = work / "windows-out"
     out.mkdir(parents=True, exist_ok=True)
@@ -394,12 +406,12 @@ def check_windows_build(nifec: Path, build_dir: Path, win_native: Path | None, w
         raise AssertionError(f"Windows app staged WebFrame files: {staged_names}")
     if b"nifeweb.dll" in executable.read_bytes().lower():
         raise AssertionError("Windows app.exe references nifeweb.dll")
-    print("neat_manager: Windows app compile/staging passed")
+    print("manager: Windows app compile/staging passed")
 
 
-def check_packaging(nifec: Path, build_dir: Path, helper_dir: Path, work: Path) -> None:
-    out = work / "packaged-native-manager"
-    script = ROOT / "packaging" / "linux" / "build_native_manager.py"
+def check_packaging(nifec: Path, build_dir: Path, helper_dir: Path, work: Path) -> Path:
+    out = work / "packaged-manager"
+    script = ROOT / "packaging" / "linux" / "build_manager.py"
     run([sys.executable, script, "--nife-dir", NIFE_REPO, "--build-dir", build_dir,
          "--helper-dir", helper_dir, "--skip-build", "--output", out], timeout=300)
     required = [
@@ -407,17 +419,27 @@ def check_packaging(nifec: Path, build_dir: Path, helper_dir: Path, work: Path) 
         out / "app.ui.xml",
         out / "app.ui.css",
         out / "icon.png",
-        out / "nife-installation-manager-native",
+        out / "nife-installation-manager",
         out / HELPERS[0],
         out / HELPERS[1],
-        out / "nife-installation-manager-native.desktop",
-        out / "nife-installation-manager-native.png",
+        out / "nife-installation-manager.desktop",
+        out / "nife-installation-manager.png",
     ]
     for path in required:
         if not path.is_file():
             raise AssertionError(f"packaged app directory missing {path.name}")
     check_no_forbidden(list(out.rglob("*")), "packaged app directory")
-    check_elf_no_webframe(out / "nife-installation-manager-native", "packaged native manager")
+    check_elf_no_webframe(out / "nife-installation-manager", "packaged manager")
+    desktop = (out / "nife-installation-manager.desktop").read_text(encoding="utf-8")
+    if "Name=Nife Installation Manager" not in desktop.splitlines():
+        raise AssertionError("packaged desktop entry has the wrong Name")
+    if "Icon=nife-installation-manager" not in desktop.splitlines():
+        raise AssertionError("packaged desktop entry has the wrong Icon")
+    keywords = [line for line in desktop.splitlines() if line.startswith("Keywords=")]
+    if not keywords or "native" in keywords[0].lower():
+        raise AssertionError(f"packaged desktop entry has stale keywords: {keywords}")
+    if "NIFE_MANAGER_ICON=\"$HERE/nife-installation-manager.png\"" not in (out / "AppRun").read_text(encoding="utf-8"):
+        raise AssertionError("AppRun must point at nife-installation-manager.png")
     run([sys.executable, script, "--nife-dir", NIFE_REPO, "--build-dir", build_dir,
          "--helper-dir", helper_dir, "--skip-build", "--output", out], timeout=300)
     unsafe = work / "unsafe-output-target"
@@ -433,7 +455,8 @@ def check_packaging(nifec: Path, build_dir: Path, helper_dir: Path, work: Path) 
         raise AssertionError("packaging script should refuse to replace a non-manager output directory")
     if not sentinel.is_file() or sentinel.read_text(encoding="utf-8") != "keep":
         raise AssertionError("packaging script modified an existing non-manager output directory")
-    print("neat_manager: packaging appdir passed")
+    print("manager: packaging appdir passed")
+    return out
 
 
 def load_helper_module():
@@ -518,16 +541,16 @@ def check_helper_fixtures(helper: Path, work: Path) -> None:
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
-    print("neat_manager: helper fixture integration passed")
+    print("manager: helper fixture integration passed")
 
 
 def check_gui_optional(nifec: Path, helper_dir: Path, work: Path, args) -> int:
     xvfb = shutil.which("xvfb-run")
     if not xvfb:
         if args.require_gui:
-            print("neat_manager: GUI runtime skipped (no isolated xvfb-run; skip 77)")
+            print("manager: GUI runtime skipped (no isolated xvfb-run; skip 77)")
             return 77
-        print("neat_manager: GUI runtime skipped (no isolated Xvfb display available)")
+        print("manager: GUI runtime skipped (no isolated Xvfb display available)")
         return 0
     # Isolated Xvfb smoke with local fixtures; never uses the live desktop.
     mod = load_helper_module()
@@ -553,9 +576,9 @@ def check_gui_optional(nifec: Path, helper_dir: Path, work: Path, args) -> int:
         try:
             out = work / "gui-out"
             executable = build_manager_app(nifec, helper_dir, out, "linux-x64")
-            shutil.copy2(MANAGER_NATIVE / "app.ui.xml", out / "app.ui.xml")
-            shutil.copy2(MANAGER_NATIVE / "app.ui.css", out / "app.ui.css")
-            shutil.copy2(MANAGER_NATIVE / "icon.png", out / "icon.png")
+            shutil.copy2(MANAGER_DIR / "app.ui.xml", out / "app.ui.xml")
+            shutil.copy2(MANAGER_DIR / "app.ui.css", out / "app.ui.css")
+            shutil.copy2(MANAGER_DIR / "icon.png", out / "icon.png")
             cmd = [xvfb, "-a", str(executable), str(out / "app.ui.xml"), str(out / "app.ui.css")]
             proc = subprocess.Popen(cmd, cwd=str(out), env=env, stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, text=True, start_new_session=True)
@@ -576,9 +599,9 @@ def check_gui_optional(nifec: Path, helper_dir: Path, work: Path, args) -> int:
                     os.killpg(proc.pid, signal.SIGKILL)
                     proc.wait(timeout=3)
                 raise
-            if "manager-native:" in stderr:
+            if "manager:" in stderr:
                 raise AssertionError(f"GUI smoke reported an error under Xvfb:\n{stderr}")
-            print("neat_manager: GUI runtime launched under isolated Xvfb (stopped after smoke interval)")
+            print("manager: GUI runtime launched under isolated Xvfb (stopped after smoke interval)")
         finally:
             server.shutdown()
             thread.join(timeout=5)
@@ -615,16 +638,18 @@ def main() -> int:
         check_sources()
         check_ui_assets(work)
         check_native_doc_probe(work)
-        print("neat_manager: UI markup/CSS/native doc layout checks passed")
+        print("manager: UI markup/CSS/native doc layout checks passed")
         check_linux_build(args.nifec, helper_dir, work)
         check_windows_build(args.nifec, build_dir, args.windows_native_dir, work)
         check_core_tests(args.nifec, build_dir, work, args)
-        check_packaging(args.nifec, build_dir, helper_dir, work)
+        packaged = check_packaging(args.nifec, build_dir, helper_dir, work)
+        if not (packaged / "nife-installation-manager").is_file():
+            raise AssertionError("packaging check did not produce the renamed manager appdir")
         check_helper_fixtures(helper_dir / "libnifeinstall.so", work)
         gui_rc = check_gui_optional(args.nifec, helper_dir, work, args)
         if gui_rc != 0:
             return gui_rc
-    print("neat_manager: PASS")
+    print("manager: PASS")
     return 0
 
 

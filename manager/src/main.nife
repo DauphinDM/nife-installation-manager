@@ -225,14 +225,15 @@ private void UpdateReleaseVisibility(u64 host, ref MC.State s, ref buffer list, 
     }
 }
 
-private void UpdateComponentVisibility(u64 host, ref MC.State s, ref buffer list, ref buffer cmd) {
+private void UpdateComponentVisibility(u64 host, ref MC.State s, in buffer catalogDoc, ref buffer list, ref buffer cmd) {
     mut i32 pos = 0;
     mut bool first = true;
     mut i32 count = 0;
     mut bool open = MC.AppendText(ref list, ref pos, "[");
     mut i32 i = 0;
     while (open && i < MC.MaxComponents) {
-        if (s.Components[i].Valid && !s.Components[i].Shown) {
+        bool visible = s.Components[i].Valid && MC.ComponentMatchesFilter(s, in catalogDoc, i);
+        if (visible && !s.Components[i].Shown) {
             if (!AppendVisibilityItem(ref list, ref pos, ref first, true, i)) { open = false; break; }
             s.Components[i].Shown = true;
             count += 1;
@@ -248,7 +249,8 @@ private void UpdateComponentVisibility(u64 host, ref MC.State s, ref buffer list
     open = MC.AppendText(ref list, ref pos, "[");
     i = 0;
     while (open && i < MC.MaxComponents) {
-        if (!s.Components[i].Valid && s.Components[i].Shown) {
+        bool visible = s.Components[i].Valid && MC.ComponentMatchesFilter(s, in catalogDoc, i);
+        if (!visible && s.Components[i].Shown) {
             if (!AppendVisibilityItem(ref list, ref pos, ref first, true, i)) { open = false; break; }
             s.Components[i].Shown = false;
             count += 1;
@@ -523,7 +525,7 @@ private void RenderComponents(u64 host, ref MC.State s, in buffer catalogDoc, re
         }
         i += 1;
     }
-    UpdateComponentVisibility(host, ref s, ref token, ref cmd);
+    UpdateComponentVisibility(host, ref s, in catalogDoc, ref token, ref cmd);
     i32 countLength = MC.BuildCountToken(ref token, s.SelectedComponents, s.ValidComponents);
     if (countLength > 0) {
         SendUpdateToken(host, "components-count", in token, countLength, ref cmd);
@@ -535,6 +537,16 @@ private void RenderComponents(u64 host, ref MC.State s, in buffer catalogDoc, re
     } else if (s.CatalogState == MC.CatalogReady) {
         if (s.ValidComponents == 0) {
             SendUpdateStatic(host, "components-note", "This release has no components.", ref cmd, ref token);
+        } else if (MC.HasComponentFilter(s)) {
+            i32 visibleCount = MC.CountVisibleComponents(s, in catalogDoc);
+            if (visibleCount == 0) {
+                SendUpdateStatic(host, "components-note", "No components match the filter.", ref cmd, ref token);
+            } else {
+                i32 noteLength = MC.BuildShowingToken(ref token, visibleCount, s.ValidComponents);
+                if (noteLength > 0) {
+                    SendUpdateToken(host, "components-note", in token, noteLength, ref cmd);
+                }
+            }
         } else if (s.CatalogOverflow > 0) {
             SendUpdateStatic(host, "components-note", "Additional libraries are hidden by the 48-slot UI limit.", ref cmd, ref token);
         } else {
@@ -1102,8 +1114,20 @@ private void HandleUiMessage(u64 host, u64 helper, ref MC.State s, in buffer msg
         return;
     }
     mut MC.Span eventSpan = MC.EmptySpan();
-    if (!MC.FieldIn(in msg, 0, msgLength, "event", ref eventSpan) ||
-        !MC.SpanStringEquals(in msg, eventSpan, "change")) { return; }
+    if (!MC.FieldIn(in msg, 0, msgLength, "event", ref eventSpan)) { return; }
+    if (MC.SpanStringEquals(in msg, eventSpan, "input")) {
+        if (!hasId || !hasValue) { return; }
+        if (!MC.SpanStringEquals(in msg, idSpan, "component-filter")) { return; }
+        if (!MC.SpanIsString(in msg, valueSpan)) { return; }
+        i32 filterLength = Json.DecodeStringBytes(in msg, valueSpan.Offset, valueSpan.Length, ref decoded);
+        if (filterLength < 0) { return; }
+        if (!MC.SetComponentFilter(ref s, in decoded, filterLength)) { return; }
+        RenderComponents(host, ref s, in catalogDoc, ref cmd, ref token);
+        RenderComponentLocks(host, s, ref cmd);
+        RenderActions(host, s, ref cmd, ref token);
+        return;
+    }
+    if (!MC.SpanStringEquals(in msg, eventSpan, "change")) { return; }
     if (!hasId || !hasValue) { return; }
     mut i32 slot = -1;
     if (!ParseComponentSlotId(in msg, idSpan, ref slot)) { return; }
@@ -1129,10 +1153,10 @@ public i32 Main() {
     mut u64 host = Neat.Open("Nife Installation Manager", WindowWidth(), WindowHeight(), markup, css);
     if (host == 0 && Str.Length(requestedMarkup) == 0) {
         host = Neat.Open("Nife Installation Manager", WindowWidth(), WindowHeight(),
-                         "manager-native/app.ui.xml", "manager-native/app.ui.css");
+                         "manager/app.ui.xml", "manager/app.ui.css");
     }
     if (host == 0) {
-        Console.Error("manager-native: failed to open the Neat window\n");
+        Console.Error("manager: failed to open the Neat window\n");
         return 4;
     }
 
@@ -1270,11 +1294,11 @@ public i32 Main() {
     }
     Neat.Close(host);
     if (status == 2) {
-        Console.Error("manager-native: the UI failed to load\n");
+        Console.Error("manager: the UI failed to load\n");
     } else if (status == 5) {
-        Console.Error("manager-native: host or installer helper failure\n");
+        Console.Error("manager: host or installer helper failure\n");
     } else if (status == 6) {
-        Console.Error("manager-native: installer helper unavailable\n");
+        Console.Error("manager: installer helper unavailable\n");
     }
     return status;
 }

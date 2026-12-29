@@ -1,4 +1,4 @@
-<ui title="Nife Installation Manager" width="1200" height="780" theme="dark" name="native-manager">
+<ui title="Nife Installation Manager" width="1200" height="780" theme="dark" name="nife-installation-manager">
   <row class="shell">
     <col class="sidebar">
       <row class="brand">
@@ -82,7 +82,7 @@
         </col>
       </scroll>
       <panel class="sidebar-foot">
-        <text class="foot-title">Native Neat interface</text>
+        <text class="foot-title">Nife toolchain manager</text>
         <text class="foot-copy" muted="true">Releases and component state come from the local Nife helper.</text>
       </panel>
     </col>
@@ -124,6 +124,7 @@
         <row class="components-head-row">
           <heading level="3" class="section-heading">Components</heading>
           <text id="components-count" class="components-count" muted="true">00 of 00 selected</text>
+          <input id="component-filter" type="search" class="filter-input" placeholder="Filter components" />
           <spacer class="grow" />
           <button id="select-all" action="select-all" kind="ghost" class="small-button" disabled="true">Select all</button>
         </row>

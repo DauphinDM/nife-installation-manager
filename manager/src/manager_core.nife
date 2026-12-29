@@ -8,6 +8,7 @@ public const i32 StandardSlots = 5;
 public const i32 LibrarySlots = 48;
 public const i32 MaxComponents = 53;
 public const i32 MaxPending = 16;
+public const i32 FilterCapacity = 64;
 
 public const i32 PendingNone = 0;
 public const i32 PendingSnapshot = 1;
@@ -90,6 +91,8 @@ public struct State {
     public bool Started;
     public bool StatusLocked;
     public bool HelperReady;
+    public [i32; 64] Filter;
+    public i32 FilterLength;
 }
 
 public Span EmptySpan() => Span(0, 0);
@@ -108,9 +111,10 @@ public State NewState() {
         components[i].Shown = true;
         i += 1;
     }
+    mut [i32; 64] filter = [0; 64];
     return State([EmptyRelease(); 8], -1, -1, components, 0, 0, CatalogNone, -1, 0,
                  [EmptyPending(); 16], 1, false, false, EmptySpan(), false, EmptySpan(),
-                 false, false, 0, 0, 0, 0, false, false, false);
+                 false, false, 0, 0, 0, 0, false, false, false, filter, 0);
 }
 
 public bool AppendText(ref buffer out, ref i32 pos, str text) {
@@ -316,6 +320,75 @@ public i32 BuildCountToken(ref buffer token, i32 selected, i32 total) {
     if (!AppendInt(ref token, ref pos, total)) { return -1; }
     if (!AppendText(ref token, ref pos, " selected\"")) { return -1; }
     return pos;
+}
+
+public i32 BuildShowingToken(ref buffer token, i32 visible, i32 total) {
+    mut i32 pos = 0;
+    if (!AppendText(ref token, ref pos, "\"")) { return -1; }
+    if (!AppendText(ref token, ref pos, "Showing ")) { return -1; }
+    if (!AppendInt(ref token, ref pos, visible)) { return -1; }
+    if (!AppendText(ref token, ref pos, " of ")) { return -1; }
+    if (!AppendInt(ref token, ref pos, total)) { return -1; }
+    if (!AppendText(ref token, ref pos, " components.\"")) { return -1; }
+    return pos;
+}
+
+public bool HasComponentFilter(in State s) => s.FilterLength > 0;
+
+private i32 LowerByte(i32 byte) => (byte >= 65 && byte <= 90) ? byte + 32 : byte;
+
+public bool SetComponentFilter(ref State s, in buffer raw, i32 length) {
+    if (length < 0 || length > Buffer.Length(in raw)) { return false; }
+    mut i32 count = length;
+    if (count > FilterCapacity) {
+        count = FilterCapacity;
+        while (count > 0 && (raw[count] & 192) == 128) { count -= 1; }
+    }
+    mut i32 i = 0;
+    while (i < count) {
+        s.Filter[i] = LowerByte(raw[i]);
+        i += 1;
+    }
+    s.FilterLength = count;
+    return true;
+}
+
+private bool SpanContainsFilter(in buffer doc, Span span, in State s) {
+    if (!SpanIsString(in doc, span)) { return false; }
+    i32 contentLength = span.Length - 2;
+    if (s.FilterLength <= 0) { return true; }
+    if (contentLength < s.FilterLength) { return false; }
+    i32 contentStart = span.Offset + 1;
+    i32 last = contentLength - s.FilterLength;
+    mut i32 start = 0;
+    while (start <= last) {
+        mut i32 j = 0;
+        mut bool matched = true;
+        while (j < s.FilterLength) {
+            if (LowerByte(doc[contentStart + start + j]) != s.Filter[j]) { matched = false; break; }
+            j += 1;
+        }
+        if (matched) { return true; }
+        start += 1;
+    }
+    return false;
+}
+
+public bool ComponentMatchesFilter(in State s, in buffer catalogDoc, i32 slot) {
+    if (slot < 0 || slot >= MaxComponents || !s.Components[slot].Valid) { return false; }
+    if (s.FilterLength <= 0) { return true; }
+    if (SpanContainsFilter(in catalogDoc, s.Components[slot].Name, in s)) { return true; }
+    return SpanContainsFilter(in catalogDoc, s.Components[slot].Description, in s);
+}
+
+public i32 CountVisibleComponents(in State s, in buffer catalogDoc) {
+    mut i32 count = 0;
+    mut i32 i = 0;
+    while (i < MaxComponents) {
+        if (s.Components[i].Valid && ComponentMatchesFilter(in s, in catalogDoc, i)) { count += 1; }
+        i += 1;
+    }
+    return count;
 }
 
 private bool CheckedString(in buffer doc, Span span) {

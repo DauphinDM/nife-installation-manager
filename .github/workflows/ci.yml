@@ -45,7 +45,7 @@ jobs:
       - name: Test native manager and packaging
         working-directory: nife-installation-manager
         run: |
-          python3 tests/neat_manager.py --nife-dir ../nife --build-dir ../nife/build \
+          python3 tests/manager.py --nife-dir ../nife --build-dir ../nife/build \
             --helper-build-dir build --no-windows
 
   windows-manager-build:
@@ -86,13 +86,15 @@ jobs:
           name: manager-smoke
           path: |
             nife-installation-manager/dist/windows/NifeInstallationManager.exe
-            nife-installation-manager/dist/windows/NifeManagerHost.exe
-            nife-installation-manager/dist/windows/manager.nwap
-            nife-installation-manager/dist/windows/*.dll
-            nife-installation-manager/dist/windows/WebView2-LICENSE.txt
+            nife-installation-manager/dist/windows/NifeManagerApp.exe
+            nife-installation-manager/dist/windows/nifeinstall.dll
+            nife-installation-manager/dist/windows/neatui.dll
+            nife-installation-manager/dist/windows/app.ui.xml
+            nife-installation-manager/dist/windows/app.ui.css
+            nife-installation-manager/dist/windows/icon.png
           retention-days: 1
 
-  windows-webview2:
+  windows-ui:
     needs: windows-manager-build
     runs-on: windows-2022
     timeout-minutes: 10
@@ -107,7 +109,7 @@ jobs:
         with:
           name: manager-smoke
           path: packaged
-      - name: Check native WebView2 manager host
+      - name: Check native Windows manager UI
         env:
           NIFE_REPO: ${{ github.workspace }}/nife-src
-        run: python tests/manager_webview2.py packaged/NifeInstallationManager.exe
+        run: python tests/manager_windows_ui.py packaged/NifeInstallationManager.exe

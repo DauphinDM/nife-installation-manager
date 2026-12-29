@@ -43,8 +43,8 @@ constexpr wchar_t kWindowClass[] = L"NifeInstallationManagerSetupWindow";
 constexpr wchar_t kMarkerName[] = L".install-mode";
 constexpr wchar_t kManagerExeName[] = L"NifeInstallationManager.exe";
 constexpr const wchar_t* kPayloadNames[] = {
-    kManagerExeName, L"NifeManagerHost.exe", L"manager.nwap", L"nifeinstall.dll",
-    L"nifeweb.dll", L"WebView2Loader.dll", L"WebView2-LICENSE.txt",
+    kManagerExeName, L"NifeManagerApp.exe", L"nifeinstall.dll", L"neatui.dll",
+    L"app.ui.xml", L"app.ui.css", L"icon.png",
 };
 constexpr wchar_t kUninstallerExeName[] = L"Uninstall.exe";
 constexpr wchar_t kShortcutName[] = L"Nife Installation Manager.lnk";
@@ -778,7 +778,7 @@ bool register_uninstall(const std::wstring& dir, Mode mode, DWORD estimated_kb,
     ok = ok && set_reg_dword(key, L"EstimatedSize", estimated_kb, err);
     ok = ok && set_reg_dword(key, L"NoModify", 1, err);
     ok = ok && set_reg_dword(key, L"NoRepair", 1, err);
-    ok = ok && set_reg_sz(key, L"ManagerPayload", L"WebFrame1", err);
+    ok = ok && set_reg_sz(key, L"ManagerPayload", L"Neat1", err);
     RegCloseKey(key);
     if (!ok && created) {
         std::wstring ignored;
@@ -797,7 +797,7 @@ bool registered_install(const std::wstring& dir, Mode mode, bool* sidecars = nul
                        iequals(location, dir) && iequals(command, uninstall_command(dir, mode, false));
     if (sidecars) {
         std::wstring layout;
-        *sidecars = match && read_reg_sz(key, L"ManagerPayload", layout) && layout == L"WebFrame1";
+        *sidecars = match && read_reg_sz(key, L"ManagerPayload", layout) && layout == L"Neat1";
     }
     RegCloseKey(key);
     return match;

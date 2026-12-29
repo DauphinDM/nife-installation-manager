@@ -70,6 +70,29 @@ public i32 Main() {
     i32 countLength = MC.BuildCountToken(ref token, 2, 4);
     if (!Same(in token, countLength, "\"2 of 4 selected\"")) { return 26; }
 
+    buffer filterMath = Str.ToBuffer("Math");
+    if (!MC.SetComponentFilter(ref s, in filterMath, Buffer.Length(in filterMath))) { return 76; }
+    if (!MC.HasComponentFilter(s) || s.FilterLength != 4) { return 77; }
+    if (!MC.ComponentMatchesFilter(s, in catalogText, 5)) { return 78; }
+    if (MC.ComponentMatchesFilter(s, in catalogText, 0) || MC.ComponentMatchesFilter(s, in catalogText, 2)) { return 79; }
+    if (MC.ComponentMatchesFilter(s, in catalogText, 1)) { return 80; }
+    if (MC.CountVisibleComponents(s, in catalogText) != 1) { return 81; }
+    i32 showingLength = MC.BuildShowingToken(ref token, 1, 4);
+    if (!Same(in token, showingLength, "\"Showing 1 of 4 components.\"")) { return 82; }
+
+    buffer filterShaders = Str.ToBuffer("SHADERS");
+    if (!MC.SetComponentFilter(ref s, in filterShaders, Buffer.Length(in filterShaders))) { return 83; }
+    if (!MC.ComponentMatchesFilter(s, in catalogText, 2) || MC.CountVisibleComponents(s, in catalogText) != 1) { return 84; }
+
+    buffer filterLong = Str.ToBuffer("0123456789012345678901234567890123456789012345678901234567890123456789");
+    if (!MC.SetComponentFilter(ref s, in filterLong, Buffer.Length(in filterLong))) { return 85; }
+    if (s.FilterLength != MC.FilterCapacity) { return 86; }
+    if (!MC.SetComponentFilter(ref s, in filterMath, 0)) { return 87; }
+    if (MC.HasComponentFilter(s) || MC.CountVisibleComponents(s, in catalogText) != 4 ||
+        !MC.ComponentMatchesFilter(s, in catalogText, 0)) { return 88; }
+    buffer filterPersist = Str.ToBuffer("MATH");
+    if (!MC.SetComponentFilter(ref s, in filterPersist, Buffer.Length(in filterPersist))) { return 89; }
+
     if (!MC.ToggleComponent(ref s, 6, true) || s.SelectedComponents != 3) { return 27; }
     if (!MC.ToggleSelectAll(ref s) || s.SelectedComponents != 4 || !MC.AllComponentsSelected(s)) { return 28; }
     if (!MC.ToggleSelectAll(ref s) || s.SelectedComponents != 0 || MC.CanInstall(s)) { return 29; }
@@ -110,10 +133,14 @@ public i32 Main() {
     if (!expired || s.UninstallArmed || ticks != 160) { return 45; }
 
     if (!MC.SelectSlot(ref s, 0) || s.SelectedSlot != 0 || s.CatalogState != MC.CatalogNone || s.ValidComponents != 0) { return 46; }
+    if (!MC.HasComponentFilter(s) || s.FilterLength != 4) { return 90; }
     if (MC.SelectSlot(ref s, 0)) { return 47; }
     if (!MC.SelectSlot(ref s, 1) || s.SelectedSlot != 1) { return 48; }
     s.CatalogLen = Buffer.Length(in catalogText);
     if (!MC.ApplyCatalog(ref s, in catalogText, in releasesText) || s.SelectedComponents != 2) { return 49; }
+    if (MC.CountVisibleComponents(s, in catalogText) != 1) { return 91; }
+    if (!MC.SetComponentFilter(ref s, in filterMath, 0)) { return 92; }
+    if (MC.CountVisibleComponents(s, in catalogText) != 4) { return 93; }
 
     s.SnapshotLen = Buffer.Length(in emptySnapshot);
     if (!MC.ApplySnapshot(ref s, in emptySnapshot, in releasesText)) { return 50; }
@@ -167,6 +194,6 @@ public i32 Main() {
     idPos = 0;
     if (MC.AppendReleaseContainerId(ref idName, ref idPos, 8) || MC.AppendComponentContainerId(ref idName, ref idPos, 53)) { return 75; }
 
-    Console.WriteLine("native-manager-core: ok");
+    Console.WriteLine("manager-core: ok");
     return 0;
 }
