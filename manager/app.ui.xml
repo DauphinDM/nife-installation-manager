@@ -5,12 +5,12 @@
         <image src="icon.png" alt="Nife" class="brand-icon" />
         <col class="brand-text">
           <text class="brand-name">Nife</text>
-          <text class="brand-subtitle" muted="true">Installation Manager</text>
+          <text class="brand-subtitle" muted="true">INSTALLATION MANAGER</text>
         </col>
       </row>
-      <divider class="sidebar-divider" />
+      <panel class="sidebar-divider" />
       <row class="sidebar-head">
-        <label class="section-label" muted="true">Releases</label>
+        <label class="section-label" muted="true">RELEASES</label>
         <button id="refresh-releases" action="refresh-releases" kind="ghost" class="small-button">Refresh</button>
       </row>
       <scroll id="release-list" class="release-list scroll-area">
@@ -18,99 +18,121 @@
           <col id="release-slot-0" class="release-slot hidden">
             <button id="release-0" action="select-release" kind="ghost" class="release-card">Nife release</button>
             <row class="release-meta-row">
+              <spacer class="grow" />
               <badge id="release-0-channel" class="pill">Stable</badge>
               <badge id="release-0-status" class="pill status-badge">Available</badge>
+              <spacer class="grow" />
             </row>
             <text id="release-0-meta" class="release-meta-text" muted="true">Loading</text>
           </col>
           <col id="release-slot-1" class="release-slot hidden">
             <button id="release-1" action="select-release" kind="ghost" class="release-card">Nife release</button>
             <row class="release-meta-row">
+              <spacer class="grow" />
               <badge id="release-1-channel" class="pill">Stable</badge>
               <badge id="release-1-status" class="pill status-badge">Available</badge>
+              <spacer class="grow" />
             </row>
             <text id="release-1-meta" class="release-meta-text" muted="true">Loading</text>
           </col>
           <col id="release-slot-2" class="release-slot hidden">
             <button id="release-2" action="select-release" kind="ghost" class="release-card">Nife release</button>
             <row class="release-meta-row">
+              <spacer class="grow" />
               <badge id="release-2-channel" class="pill">Stable</badge>
               <badge id="release-2-status" class="pill status-badge">Available</badge>
+              <spacer class="grow" />
             </row>
             <text id="release-2-meta" class="release-meta-text" muted="true">Loading</text>
           </col>
           <col id="release-slot-3" class="release-slot hidden">
             <button id="release-3" action="select-release" kind="ghost" class="release-card">Nife release</button>
             <row class="release-meta-row">
+              <spacer class="grow" />
               <badge id="release-3-channel" class="pill">Stable</badge>
               <badge id="release-3-status" class="pill status-badge">Available</badge>
+              <spacer class="grow" />
             </row>
             <text id="release-3-meta" class="release-meta-text" muted="true">Loading</text>
           </col>
           <col id="release-slot-4" class="release-slot hidden">
             <button id="release-4" action="select-release" kind="ghost" class="release-card">Nife release</button>
             <row class="release-meta-row">
+              <spacer class="grow" />
               <badge id="release-4-channel" class="pill">Stable</badge>
               <badge id="release-4-status" class="pill status-badge">Available</badge>
+              <spacer class="grow" />
             </row>
             <text id="release-4-meta" class="release-meta-text" muted="true">Loading</text>
           </col>
           <col id="release-slot-5" class="release-slot hidden">
             <button id="release-5" action="select-release" kind="ghost" class="release-card">Nife release</button>
             <row class="release-meta-row">
+              <spacer class="grow" />
               <badge id="release-5-channel" class="pill">Stable</badge>
               <badge id="release-5-status" class="pill status-badge">Available</badge>
+              <spacer class="grow" />
             </row>
             <text id="release-5-meta" class="release-meta-text" muted="true">Loading</text>
           </col>
           <col id="release-slot-6" class="release-slot hidden">
             <button id="release-6" action="select-release" kind="ghost" class="release-card">Nife release</button>
             <row class="release-meta-row">
+              <spacer class="grow" />
               <badge id="release-6-channel" class="pill">Stable</badge>
               <badge id="release-6-status" class="pill status-badge">Available</badge>
+              <spacer class="grow" />
             </row>
             <text id="release-6-meta" class="release-meta-text" muted="true">Loading</text>
           </col>
           <col id="release-slot-7" class="release-slot hidden">
             <button id="release-7" action="select-release" kind="ghost" class="release-card">Nife release</button>
             <row class="release-meta-row">
+              <spacer class="grow" />
               <badge id="release-7-channel" class="pill">Stable</badge>
               <badge id="release-7-status" class="pill status-badge">Available</badge>
+              <spacer class="grow" />
             </row>
             <text id="release-7-meta" class="release-meta-text" muted="true">Loading</text>
           </col>
         </col>
       </scroll>
-      <panel class="sidebar-foot">
-        <text class="foot-title">Nife toolchain manager</text>
-        <text class="foot-copy" muted="true">Releases and component state come from the local Nife helper.</text>
-      </panel>
+      <panel class="sidebar-divider" />
+      <col class="sidebar-foot">
+        <text class="foot-title">LOCAL HELPER</text>
+        <text class="foot-copy" muted="true">Managed locally by the Nife helper.</text>
+      </col>
     </col>
     <col class="content">
       <row class="content-header">
         <col class="release-head">
-          <text class="eyebrow">NIFE TOOLCHAIN</text>
-          <heading level="1" id="release-title" class="release-title">Nife Installation Manager</heading>
-          <row class="badge-strip">
-            <row class="header-badges">
-              <badge id="badge-channel" class="pill channel-pill">Nightly</badge>
-              <badge id="badge-state" class="pill state-badge">Not installed</badge>
-              <text id="release-meta" class="release-meta" muted="true">Rolling nightly release</text>
-            </row>
+          <row class="topline">
+            <panel class="accent-rule" />
+            <text class="eyebrow">NIFE TOOLCHAIN</text>
           </row>
-          <scroll class="notes-scroll">
-            <text id="release-notes" class="release-notes" muted="true">Select a release to see its notes.</text>
-          </scroll>
+          <heading level="1" id="release-title" class="release-title">Nife Installation Manager</heading>
+          <row class="header-badges">
+            <badge id="badge-channel" class="pill channel-pill">Nightly</badge>
+            <badge id="badge-state" class="pill state-badge">Not installed</badge>
+            <text id="release-meta" class="release-meta" muted="true">Rolling nightly release</text>
+          </row>
         </col>
         <panel class="location-card">
-          <text class="card-eyebrow" muted="true">Install location</text>
-          <text id="root-path" class="root-path" muted="true">Loading...</text>
-          <text id="root-hint" class="root-hint" muted="true">Managed by the local Nife installation helper.</text>
-          <row class="location-actions">
+          <row class="location-head">
+            <text class="card-eyebrow" muted="true">INSTALL LOCATION</text>
+            <spacer class="grow" />
             <button id="open-folder" action="open-folder" kind="secondary" class="small-button" disabled="true">Open Folder</button>
             <button id="refresh-root" action="refresh-root" kind="ghost" class="small-button">Refresh</button>
           </row>
+          <text id="root-path" class="root-path" muted="true">Loading...</text>
+          <text id="root-hint" class="root-hint" muted="true">Managed by the local Nife installation helper.</text>
         </panel>
+      </row>
+      <row class="notes-bar">
+        <text class="notes-label" muted="true">RELEASE NOTES</text>
+        <scroll class="notes-scroll">
+          <text id="release-notes" class="release-notes" muted="true">Select a release to see its notes.</text>
+        </scroll>
       </row>
       <panel id="banner" class="banner hidden">
         <row class="banner-wrap">
@@ -120,17 +142,19 @@
           </row>
         </row>
       </panel>
-      <row class="components-head">
-        <row class="components-head-row">
-          <heading level="3" class="section-heading">Components</heading>
-          <text id="components-count" class="components-count" muted="true">00 of 00 selected</text>
-          <input id="component-filter" type="search" class="filter-input" placeholder="Filter components" />
-          <spacer class="grow" />
-          <button id="select-all" action="select-all" kind="ghost" class="small-button" disabled="true">Select all</button>
+      <col class="components-section">
+        <row class="components-head">
+          <row class="components-head-row">
+            <panel class="heading-mark" />
+            <heading level="3" class="section-heading">Components</heading>
+            <text id="components-count" class="components-count" muted="true">00 of 00 selected</text>
+            <spacer class="grow" />
+            <input id="component-filter" type="search" class="filter-input" placeholder="Filter components" />
+            <button id="select-all" action="select-all" kind="ghost" class="small-button" disabled="true">Select all</button>
+          </row>
         </row>
-      </row>
-      <text id="components-note" class="components-note" muted="true">Loading components...</text>
-      <scroll id="components-scroll" class="components-scroll scroll-area">
+        <text id="components-note" class="components-note" muted="true">Loading components...</text>
+        <scroll id="components-scroll" class="components-scroll scroll-area">
         <col class="components-stack">
           <col id="comp-slot-compiler" class="component-row">
             <checkbox id="comp-compiler" name="comp-compiler" class="component-check" disabled="true">Compiler</checkbox>
@@ -291,8 +315,9 @@
           <col id="comp-slot-lib-47" class="component-row hidden">
             <checkbox id="comp-lib-47" name="comp-lib-47" class="component-check" disabled="true">Library</checkbox>
           </col>
-        </col>
-      </scroll>
+          </col>
+        </scroll>
+      </col>
       <panel class="footer">
         <row class="footer-wrap">
           <row class="footer-main">
@@ -302,8 +327,9 @@
             </col>
             <row class="footer-actions">
               <button id="set-default" action="set-default" kind="secondary" class="action-button" disabled="true">Set default</button>
-              <button id="uninstall" action="uninstall" kind="danger" class="action-button" disabled="true">Uninstall</button>
               <button id="repair" action="repair" kind="secondary" class="action-button" disabled="true">Repair</button>
+              <panel class="action-divider" />
+              <button id="uninstall" action="uninstall" kind="danger" class="action-button" disabled="true">Uninstall</button>
               <button id="install" action="install" kind="primary" class="action-button primary-action" disabled="true">Install</button>
             </row>
           </row>

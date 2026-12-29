@@ -1,4 +1,4 @@
-/* Nife Installation Manager — blocky blue palette for the native Neat UI. */
+/* Nife Installation Manager — blocky blue console theme. */
 :root {
   --neat-bg: #101722;
   --neat-surface: #162131;
@@ -12,8 +12,10 @@
   --app-bg: #101722;
   --sidebar-bg: #0a1019;
   --card-bg: #162131;
+  --row-bg: #121f30;
+  --input-bg: #0b1522;
   --border: #263a54;
-  --border-soft: #1c2c41;
+  --border-soft: #1b2b3f;
   --text: #f2f8ff;
   --muted: #90a8c4;
   --accent: #35b9ff;
@@ -29,7 +31,7 @@
   --banner-bg: #102d45;
   --banner-border: #245b86;
   --banner-text: #bfe6ff;
-  --pill-bg: #172740;
+  --pill-bg: #142238;
   --pill-border: #294362;
   --pill-text: #b6cee8;
   --selected-bg: #0f2b47;
@@ -52,6 +54,8 @@
   --app-bg: #f1f6fc;
   --sidebar-bg: #e3edf9;
   --card-bg: #ffffff;
+  --row-bg: #ffffff;
+  --input-bg: #ffffff;
   --border: #c7d7ea;
   --border-soft: #d9e5f2;
   --text: #0f1c2e;
@@ -102,12 +106,14 @@ html, body {
   background: var(--app-bg);
 }
 
+/* Sidebar --------------------------------------------------------------- */
+
 .sidebar {
-  flex: 0 0 300px;
-  width: 300px;
+  flex: 0 0 288px;
+  width: 288px;
   min-height: 0;
-  padding: 22px 18px 18px 18px;
-  gap: 14px;
+  padding: 20px 16px 16px 16px;
+  gap: 12px;
   background: var(--sidebar-bg);
   border: none;
   border-radius: 0;
@@ -116,34 +122,38 @@ html, body {
 .brand {
   flex: 0 0 auto;
   align-items: center;
-  gap: 12px;
-  width: 264px;
+  gap: 10px;
+  width: 256px;
+  padding: 2px 2px 0 2px;
 }
 
 .brand-icon {
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
+  flex: 0 0 38px;
+  align-items: center;
+  width: 38px;
+  height: 38px;
   background: transparent;
   border-radius: 0;
 }
 
 .brand-text {
   flex: 1;
+  align-items: center;
   min-width: 0;
   gap: 0;
 }
 
 .brand-name {
   flex: 0 0 auto;
-  font-size: 20px;
+  font-size: 19px;
   font-weight: bold;
   color: var(--text);
 }
 
 .brand-subtitle {
   flex: 0 0 auto;
-  font-size: 12px;
+  font-size: 9px;
+  font-weight: bold;
   color: var(--muted);
 }
 
@@ -152,6 +162,8 @@ html, body {
   height: 1px;
   min-height: 1px;
   margin: 0;
+  padding: 0;
+  gap: 0;
   border: none;
   background: var(--sidebar-border);
 }
@@ -160,25 +172,36 @@ html, body {
   flex: 0 0 auto;
   align-items: center;
   gap: 8px;
-  width: 264px;
+  width: 256px;
+  padding: 0 2px;
 }
 
 .section-label {
   flex: 1;
   align-items: center;
-  font-size: 12px;
+  font-size: 10px;
   font-weight: bold;
   color: var(--muted);
 }
 
 .small-button {
   flex: 0 0 auto;
-  font-size: 12px;
+  align-items: center;
+  height: 28px;
+  font-size: 10.5px;
   font-weight: bold;
-  padding: 6px 12px;
+  padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: 0;
   color: var(--text);
+}
+
+.sidebar-head .small-button {
+  height: 26px;
+  padding: 0 8px;
+  background: transparent;
+  border-color: var(--border-soft);
+  color: var(--muted);
 }
 
 .scroll-area {
@@ -196,23 +219,23 @@ html, body {
 
 .release-stack {
   flex: 0 0 auto;
-  gap: 10px;
+  gap: 8px;
 }
 
 .release-slot {
   flex: 0 0 auto;
-  gap: 6px;
+  gap: 0;
 }
 
 .release-card {
   flex: 0 0 auto;
-  text-align: left;
-  padding: 12px 14px;
-  background: var(--card-bg);
-  border: 1px solid var(--border-soft);
+  height: 34px;
+  padding: 0 10px;
+  background: transparent;
+  border: 1px solid transparent;
   border-radius: 0;
   color: var(--text);
-  font-size: 15px;
+  font-size: 12.5px;
   font-weight: bold;
 }
 
@@ -224,28 +247,24 @@ html, body {
 
 .release-meta-row {
   flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
-  padding: 0 2px;
+  gap: 4px;
+  padding: 4px 0 0 0;
 }
 
 .release-meta-text {
-  flex: 0 0 auto;
-  align-items: center;
-  font-size: 12px;
-  color: var(--muted);
+  display: none;
 }
 
 .pill {
   flex: 0 0 auto;
   align-items: center;
   text-align: center;
-  padding: 3px 9px;
+  padding: 2px 6px;
   background: var(--pill-bg);
   border: 1px solid var(--pill-border);
   border-radius: 0;
   color: var(--pill-text);
-  font-size: 11px;
+  font-size: 9.5px;
   font-weight: bold;
 }
 
@@ -263,49 +282,71 @@ html, body {
 
 .sidebar-foot {
   flex: 0 0 auto;
-  gap: 4px;
-  padding: 12px 14px;
-  background: var(--sidebar-card);
-  border: 1px solid var(--sidebar-border);
-  border-radius: 0;
+  gap: 2px;
+  padding: 10px 2px 0 2px;
+  background: transparent;
+  border: none;
 }
 
 .foot-title {
   flex: 0 0 auto;
-  font-size: 12px;
+  font-size: 9.5px;
   font-weight: bold;
-  color: var(--text);
+  color: var(--muted);
 }
 
 .foot-copy {
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size: 10px;
   color: var(--muted);
 }
+
+/* Main content ---------------------------------------------------------- */
 
 .content {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  padding: 24px 28px 20px 28px;
-  gap: 14px;
+  padding: 22px 26px 18px 26px;
+  gap: 12px;
   background: var(--app-bg);
 }
 
 .content-header {
   flex: 0 0 auto;
-  gap: 22px;
+  gap: 20px;
 }
 
 .release-head {
   flex: 1;
+  align-items: center;
   min-width: 0;
-  gap: 5px;
+  gap: 4px;
+}
+
+.topline {
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  height: 14px;
+}
+
+.accent-rule {
+  flex: 0 0 26px;
+  align-items: center;
+  width: 26px;
+  height: 2px;
+  min-height: 2px;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+  border: none;
+  background: var(--accent);
 }
 
 .eyebrow {
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: bold;
   color: var(--accent);
 }
@@ -313,37 +354,93 @@ html, body {
 .release-title {
   flex: 0 0 auto;
   margin: 0;
-  font-size: 26px;
+  font-size: 27px;
   font-weight: bold;
   color: var(--text);
 }
 
-.badge-strip {
-  flex: 0 0 auto;
-  gap: 0;
-}
-
 .header-badges {
-  flex: 1;
-  align-items: center;
-  gap: 8px;
-  margin: 1px 0 0 0;
+  flex: 0 0 auto;
+  gap: 6px;
+  margin: 2px 0 0 0;
 }
 
 .release-meta {
-  flex: 1;
+  display: none;
+}
+
+.location-card {
+  flex: 0 0 308px;
+  width: 308px;
+  gap: 2px;
+  padding: 9px 12px 10px 12px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 0;
+}
+
+.location-head {
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.card-eyebrow {
+  flex: 0 0 auto;
   align-items: center;
-  min-width: 0;
+  font-size: 9.5px;
+  font-weight: bold;
+  color: var(--muted);
+}
+
+.location-head .small-button {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 10px;
+}
+
+.root-path {
+  flex: 0 0 auto;
+  margin: 2px 0 0 0;
+  min-height: 20px;
   font-size: 12px;
+  font-weight: bold;
+  color: var(--text);
+}
+
+.root-hint {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+#refresh-root {
+  background: transparent;
+  border-color: var(--border-soft);
+  color: var(--muted);
+}
+
+/* Release notes --------------------------------------------------------- */
+
+.notes-bar {
+  flex: 0 0 auto;
+  gap: 10px;
+}
+
+.notes-label {
+  flex: 0 0 88px;
+  align-items: center;
+  width: 88px;
+  font-size: 9.5px;
+  font-weight: bold;
   color: var(--muted);
 }
 
 .notes-scroll {
-  flex: 0 0 auto;
-  height: 88px;
-  min-height: 88px;
-  margin: 1px 0 0 0;
-  padding: 8px 11px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
   gap: 0;
   overflow: auto;
   background: var(--note-bg);
@@ -353,53 +450,17 @@ html, body {
 
 .release-notes {
   flex: 0 0 auto;
-  width: 470px;
-  height: 72px;
-  font-size: 13px;
+  min-width: 0;
+  margin: 6px 10px;
+  font-size: 11.5px;
   color: var(--muted);
 }
 
-.location-card {
-  flex: 0 0 320px;
-  width: 320px;
-  gap: 4px;
-  padding: 14px 16px;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: 0;
-}
-
-.card-eyebrow {
-  flex: 0 0 auto;
-  font-size: 11px;
-  font-weight: bold;
-  color: var(--muted);
-}
-
-.root-path {
-  flex: 0 0 auto;
-  min-height: 36px;
-  font-size: 13px;
-  font-weight: bold;
-  color: var(--text);
-}
-
-.root-hint {
-  flex: 0 0 auto;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.location-actions {
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 8px;
-  margin: 6px 0 0 0;
-}
+/* Banner ---------------------------------------------------------------- */
 
 .banner {
   flex: 0 0 auto;
-  padding: 10px 14px;
+  padding: 8px 12px;
   gap: 0;
   background: var(--banner-bg);
   border: 1px solid var(--banner-border);
@@ -413,27 +474,37 @@ html, body {
 .banner-row {
   flex: 1;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .banner-text {
   flex: 1;
   align-items: center;
   min-width: 0;
-  min-height: 36px;
-  font-size: 13px;
+  min-height: 24px;
+  font-size: 11.5px;
   color: var(--banner-text);
 }
 
 .banner-button {
   flex: 0 0 auto;
-  font-size: 12px;
+  align-items: center;
+  height: 26px;
+  font-size: 10px;
   font-weight: bold;
-  padding: 6px 12px;
+  padding: 0 10px;
   background: transparent;
   border: 1px solid var(--banner-border);
   border-radius: 0;
   color: var(--banner-text);
+}
+
+/* Components ------------------------------------------------------------ */
+
+.components-section {
+  flex: 1;
+  min-height: 0;
+  gap: 6px;
 }
 
 .components-head {
@@ -443,16 +514,28 @@ html, body {
 
 .components-head-row {
   flex: 1;
-  align-items: center;
   gap: 10px;
 }
 
+.heading-mark {
+  flex: 0 0 8px;
+  align-items: center;
+  width: 8px;
+  height: 8px;
+  min-height: 8px;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+  border: none;
+  background: var(--accent);
+}
+
 .section-heading {
-  flex: 0 0 124px;
-  width: 124px;
+  flex: 0 0 112px;
+  width: 112px;
   align-items: center;
   margin: 0;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: bold;
   color: var(--text);
 }
@@ -460,20 +543,22 @@ html, body {
 .components-count {
   flex: 0 0 auto;
   align-items: center;
-  font-size: 12px;
+  font-size: 10.5px;
   color: var(--muted);
 }
 
 .filter-input {
-  flex: 0 0 220px;
-  width: 220px;
+  flex: 0 0 200px;
+  align-items: center;
+  width: 200px;
   min-width: 160px;
-  padding: 8px 10px;
-  background: var(--card-bg);
+  height: 30px;
+  padding: 4px 8px;
+  background: var(--input-bg);
   border: 1px solid var(--border);
   border-radius: 0;
   color: var(--text);
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .grow {
@@ -484,7 +569,8 @@ html, body {
 
 .components-note {
   flex: 0 0 auto;
-  font-size: 12px;
+  min-height: 15px;
+  font-size: 10.5px;
   color: var(--muted);
 }
 
@@ -498,32 +584,34 @@ html, body {
 
 .components-stack {
   flex: 0 0 auto;
-  gap: 7px;
+  gap: 5px;
 }
 
 .component-row {
   flex: 0 0 auto;
   gap: 0;
-  padding: 9px 13px;
-  background: var(--card-bg);
+  padding: 7px 12px;
+  background: var(--row-bg);
   border: 1px solid var(--border-soft);
   border-radius: 0;
 }
 
 .component-check {
   flex: 0 0 auto;
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--text);
 }
 
 .component-row .neat-check {
   color: var(--text);
-  font-size: 13px;
+  font-size: 12.5px;
 }
+
+/* Footer ---------------------------------------------------------------- */
 
 .footer {
   flex: 0 0 auto;
-  padding: 14px 16px;
+  padding: 10px 14px;
   gap: 0;
   background: var(--card-bg);
   border: 1px solid var(--border);
@@ -536,20 +624,20 @@ html, body {
 
 .footer-main {
   flex: 1;
-  align-items: center;
-  gap: 18px;
+  gap: 16px;
 }
 
 .footer-status {
   flex: 1;
+  align-items: center;
   min-width: 0;
-  gap: 7px;
+  gap: 5px;
 }
 
 .status-text {
   flex: 0 0 auto;
-  min-height: 36px;
-  font-size: 13px;
+  min-height: 16px;
+  font-size: 11.5px;
   font-weight: bold;
   color: var(--text);
 }
@@ -557,8 +645,8 @@ html, body {
 .progress {
   flex: 0 0 auto;
   width: 100%;
-  height: 10px;
-  min-height: 10px;
+  height: 4px;
+  min-height: 4px;
   background: var(--progress-track);
   border: none;
   border-radius: 0;
@@ -567,39 +655,67 @@ html, body {
 .footer-actions {
   flex: 0 0 auto;
   align-items: center;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
+}
+
+.action-divider {
+  flex: 0 0 1px;
+  align-items: center;
+  width: 1px;
+  height: 24px;
+  min-height: 24px;
+  margin: 0 4px;
+  padding: 0;
+  gap: 0;
+  border: none;
+  background: var(--border);
 }
 
 .action-button {
   flex: 0 0 auto;
-  width: 132px;
-  min-width: 88px;
-  font-size: 13px;
+  align-items: center;
+  height: 34px;
+  font-size: 11.5px;
   font-weight: bold;
-  padding: 8px 14px;
+  padding: 0 12px;
   border-radius: 0;
 }
 
+#set-default {
+  width: 112px;
+}
+
+#repair {
+  width: 96px;
+}
+
 #uninstall {
-  width: 170px;
+  width: 146px;
 }
 
-.primary-action {
-  width: 132px;
-  min-width: 104px;
+#install {
+  width: 116px;
 }
 
-.neat-button-primary {
-  background: var(--accent);
-  border: 1px solid var(--accent);
-  color: var(--accent-ink);
+#set-default, #repair {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text);
   font-weight: bold;
 }
 
-.neat-button-danger {
-  background: var(--danger-bg);
+#uninstall {
+  background: transparent;
   border: 1px solid var(--danger-border);
   color: var(--danger);
+  font-weight: bold;
+}
+
+#install {
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  color: var(--accent-ink);
   font-weight: bold;
 }
 

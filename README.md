@@ -17,7 +17,7 @@ Nife release workflows.
 
 Screenshots use fixture release metadata and a temporary install root so no
 local user data is shown. See [docs/screenshots/README.md](docs/screenshots/README.md)
-and [docs/design-references.md](docs/design-references.md).
+[docs/design-references.md](docs/design-references.md), and [docs/ui-audit.md](docs/ui-audit.md).
 
 ## Components
 

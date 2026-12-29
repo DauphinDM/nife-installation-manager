@@ -550,7 +550,7 @@ private void RenderComponents(u64 host, ref MC.State s, in buffer catalogDoc, re
         } else if (s.CatalogOverflow > 0) {
             SendUpdateStatic(host, "components-note", "Additional libraries are hidden by the 48-slot UI limit.", ref cmd, ref token);
         } else {
-            SendUpdateStatic(host, "components-note", "", ref cmd, ref token);
+            SendUpdateStatic(host, "components-note", "Required libraries are added automatically.", ref cmd, ref token);
         }
     } else if (!MC.HasSelected(s)) {
         SendUpdateStatic(host, "components-note", "Choose a release to view components.", ref cmd, ref token);
