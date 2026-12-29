@@ -447,7 +447,8 @@ html, body {
 }
 
 .section-heading {
-  flex: 0 0 auto;
+  flex: 0 0 124px;
+  width: 124px;
   align-items: center;
   margin: 0;
   font-size: 18px;
