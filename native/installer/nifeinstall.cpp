@@ -350,30 +350,43 @@ string readMarker(const fs::path &path) {
     return value;
 }
 
-void requireMissingOrBlankMarker(const fs::path &root) {
+struct MarkerInspection {
+    enum class State { Missing, Blank, Valid, Error, Unsafe };
+    State state;
+    string value;
+    string message;
+};
+
+MarkerInspection inspectDefaultMarker(const fs::path &root) {
     auto marker = root / ".default";
     std::error_code error;
     auto status = fs::symlink_status(marker, error);
     if (error) {
         if (error == std::errc::no_such_file_or_directory ||
             error == std::errc::not_a_directory)
-            return;
-        throw std::runtime_error("Cannot inspect default marker: " + error.message());
+            return {MarkerInspection::State::Missing, {}, {}};
+        return {MarkerInspection::State::Error, {}, "Cannot inspect default marker: " + error.message()};
     }
-    if (status.type() == fs::file_type::not_found || status.type() == fs::file_type::none) return;
-    check(status.type() == fs::file_type::regular, "Unsafe default compiler destination.");
+    if (status.type() == fs::file_type::not_found || status.type() == fs::file_type::none)
+        return {MarkerInspection::State::Missing, {}, {}};
+    if (status.type() != fs::file_type::regular)
+        return {MarkerInspection::State::Unsafe, {}, "Unsafe default compiler destination."};
     std::ifstream in(marker, std::ios::binary);
-    check(in.good(), "Cannot read default marker.");
+    if (!in.good()) return {MarkerInspection::State::Error, {}, "Cannot read default marker."};
     string content;
     std::array<char, 4096> buffer;
     while (in) {
         in.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
         content.append(buffer.data(), static_cast<size_t>(in.gcount()));
-        check(content.size() <= 65536, "Default marker is too large.");
+        if (content.size() > 65536)
+            return {MarkerInspection::State::Error, {}, "Default marker is too large."};
     }
-    check(!in.bad(), "Cannot read default marker.");
-    check(content.find_first_not_of(" \t\r\n\f\v") == string::npos,
-          "Default marker changed during update.");
+    if (in.bad()) return {MarkerInspection::State::Error, {}, "Cannot read default marker."};
+    auto first = content.find_first_not_of(" \t\r\n\f\v");
+    if (first == string::npos) return {MarkerInspection::State::Blank, {}, {}};
+    auto end = content.find_first_of(" \t\r\n\f\v", first);
+    return {MarkerInspection::State::Valid,
+            content.substr(first, end == string::npos ? string::npos : end - first), {}};
 }
 
 Names installed(const fs::path &version) {
@@ -839,6 +852,31 @@ void clearOwnedDefaultLinks(const fs::path &root, const fs::path &version) {
     }
 }
 
+bool symlinkResolvesWithin(const fs::path &link, const fs::path &dir) {
+    std::error_code error;
+    auto status = fs::symlink_status(link, error);
+    if (error) {
+        if (error == std::errc::no_such_file_or_directory ||
+            error == std::errc::not_a_directory)
+            return false;
+        throw std::runtime_error("Cannot inspect default compiler link: " + error.message());
+    }
+    if (status.type() == fs::file_type::not_found || status.type() == fs::file_type::none)
+        return false;
+    if (status.type() != fs::file_type::symlink) return false;
+    auto target = fs::read_symlink(link, error);
+    if (error) throw std::runtime_error("Cannot read default compiler link: " + error.message());
+    auto resolved = resolveSymlink(link, target);
+    if (!resolved.resolved) throw std::runtime_error("Cannot resolve default compiler link.");
+    return pathWithin(resolved.path, dir);
+}
+
+bool defaultLinksTarget(const fs::path &root, const fs::path &version) {
+    auto removed = root / version;
+    return symlinkResolvesWithin(root / "bin/nifec", removed) ||
+           symlinkResolvesWithin(home() / ".local/bin/nifec", removed);
+}
+
 void publish(Stage &stage, const fs::path &from, const fs::path &to, unsigned flags,
              const std::function<void()> &after) {
     if (renameat2(AT_FDCWD, from.c_str(), AT_FDCWD, to.c_str(), flags))
@@ -924,12 +962,12 @@ struct Manager {
         }
         RootLock lock(root);
         auto existing = installed(target);
-        string activeVersion = readMarker(root / ".default");
-        bool active = activeVersion == version;
         if (command == "set_default") {
             setDefault(root, version);
         } else if (command == "uninstall") {
             check(!existing.empty(), "Version not installed");
+            string activeVersion = readMarker(root / ".default");
+            bool active = activeVersion == version;
             progress("remove", 0, 1, "Removing " + version);
             Stage stage(root);
             publish(stage, target, stage.path / "removed", RENAME_NOREPLACE, [&] {
@@ -973,14 +1011,25 @@ struct Manager {
             check(!stop, "Installation cancelled");
             auto flags = existing.empty() ? RENAME_NOREPLACE : RENAME_EXCHANGE;
             publish(stage, tree, target, flags, [&] {
-                if (active && !wanted.contains("compiler")) {
-                    clearDefault(root, stage.path);
-                } else if (activeVersion.empty() && existing.contains("compiler") &&
-                           !wanted.contains("compiler")) {
-                    requireMissingOrBlankMarker(root);
-                    clearOwnedDefaultLinks(root, version);
-                } else if (wanted.contains("compiler") && (active || activeVersion.empty())) {
+                auto marker = inspectDefaultMarker(root);
+                if (marker.state == MarkerInspection::State::Error ||
+                    marker.state == MarkerInspection::State::Unsafe)
+                    throw std::runtime_error(marker.message);
+                if (marker.state == MarkerInspection::State::Valid) {
+                    if (marker.value == version) {
+                        if (wanted.contains("compiler")) {
+                            setDefault(root, version);
+                        } else {
+                            clearDefault(root, stage.path);
+                        }
+                    } else if (!wanted.contains("compiler") && existing.contains("compiler") &&
+                               defaultLinksTarget(root, version)) {
+                        throw std::runtime_error("Default marker changed during update.");
+                    }
+                } else if (wanted.contains("compiler")) {
                     setDefault(root, version);
+                } else if (existing.contains("compiler")) {
+                    clearOwnedDefaultLinks(root, version);
                 }
             });
             progress("done", 3, 3, "Installed " + version);

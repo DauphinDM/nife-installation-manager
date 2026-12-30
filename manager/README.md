@@ -81,7 +81,7 @@ theme="dark" name="nife-installation-manager">`.
 | `install` | `install` | Primary button; label `Install`/`Apply changes`; sends `install` with selected component ids. |
 | `repair` | `repair` | Sends `repair` for the selected installed release. |
 | `uninstall` | `uninstall` | Two-click confirmation (`Click again to uninstall`, resets after ~4 s or another action); sends `uninstall`. |
-| `set-default` | `set-default` | Sends `set_default` when the installed release has the compiler; hidden for installed releases without the compiler or the current default. First compiler installs are auto-selected as default on both platforms when `.default` is absent or holds no version id; Linux install/repair heals default links for the active default release, and Windows install/repair and set-default heal a missing or regular empty/whitespace-only `.default` when an existing compiler copy matches the target release, and restore a missing compiler copy. |
+| `set-default` | `set-default` | Sends `set_default` when the installed release has the compiler; hidden for installed releases without the compiler or the current default. First compiler installs are auto-selected as default on both platforms when `.default` is absent or holds no version id; Linux install/repair reclassifies `.default` freshly at publish and heals default links only when it names the applied release while preserving any concurrently changed default, and Windows install/repair and set-default heal a missing or regular empty/whitespace-only `.default` when an existing compiler copy matches the target release, and restore a missing compiler copy. |
 | `open-folder` | `open-folder` | Sends `open_folder` for the install root. |
 | `banner-dismiss` | `dismiss-banner` | Hides the error banner. |
 
@@ -161,13 +161,27 @@ State/gating rules:
 - Both helpers auto-select the first release that includes `compiler` as default
   when `.default` is absent or holds no version id (including a Windows regular
   empty/whitespace-only marker); library-only installs never create a default.
-  Explicit `set_default` is idempotent. On Linux, install/repair (Apply) of the
-  active default release that retains or acquires `compiler` also re-ensures
-  default compiler wiring via `setDefault`: it restores a missing or misdirected
-  managed `<root>/bin/nifec` link and an absent or root-managed
-  `~/.local/bin/nifec` link, while installing another release preserves the
-  existing default. On Windows, a regular non-empty `.default` marker keeps the
-  existing compiler replace path, while a missing marker or a regular `.default`
+  Explicit `set_default` is idempotent. On Linux, install/repair (Apply)
+  reclassifies `.default` fresh inside the rollback-protected publish callback
+  after download/extract instead of using a pre-download capture: a valid
+  nonblank marker naming the applied release heals default wiring via
+  `setDefault` when `compiler` is retained or acquired (restoring a missing or
+  misdirected managed `<root>/bin/nifec` link and an absent or root-managed
+  `~/.local/bin/nifec` link) and clears default when `compiler` is removed; a
+  valid nonblank marker naming another release preserves that marker and its
+  root/user links untouched (removing `compiler` from a release while owned
+  root/user links still target it fails closed with `Default marker changed
+  during update.` and rolls back, and owned link inspection/read/resolution
+  errors fail closed before compiler removal); missing/blank with `compiler` auto-defaults
+  via `setDefault`, and missing/blank without `compiler` runs owned-link cleanup
+  only when the old installed release had `compiler`, never overwriting another
+  default; unsafe/unreadable/oversized markers fail closed
+  (`Unsafe default compiler destination.`/`Cannot read default marker.`/
+  `Default marker is too large.`/`Cannot inspect default marker: ...`) and roll
+  back version tree, marker, links, and staging. Residual TOCTOU between the
+  fresh re-read and default rename is accepted because Linux has no
+  identity-locked marker staging. On Windows, a regular non-empty `.default`
+  marker keeps the existing compiler replace path, while a missing marker or a regular `.default`
   whose contents are empty or whitespace-only is treated as a missing marker
   conservatively for default ownership, auto-default, repair, and explicit
   `set_default`. Marker classification opens one regular non-reparse file handle
@@ -199,12 +213,15 @@ State/gating rules:
   that release or its owned root link. Foreign/different/directory/reparse
   entries, links to other releases, external paths, and marker naming another
   default are preserved; missing/blank markers stay absent/blank, new installs
-  and revisions without compiler skip cleanup, marker state/identity and
-  Linux marker classification are revalidated immediately before cleanup
-  (non-blank changes, unreadable/locked, oversized, directory, or reparse
-  markers fail closed with `Default marker changed during update.`,
-  `Cannot read default marker...`, `Default marker is too large.`, or
-  `Unsafe default compiler destination.`), and rollback restores the version
+  and revisions without compiler skip cleanup, marker state/identity on Windows
+  and fresh Linux marker reclassification inside the publish callback are
+  revalidated immediately before cleanup (Linux non-blank marker changes fail
+  closed with `Default marker changed during update.` when owned links still
+  target the release being stripped, while markers retargeted to another
+  default are preserved; unreadable/locked, oversized, directory, or reparse
+  markers fail closed with `Cannot read default marker...`,
+  `Default marker is too large.`, or `Unsafe default compiler destination.` on
+  both platforms), and rollback restores the version
   tree, links or compiler entry, and staging on failure. When `.default` is missing,
   empty/whitespace-only, or unreadable, uninstall clears only owned default
   artifacts pointing at the removed

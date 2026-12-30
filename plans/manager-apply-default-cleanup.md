@@ -192,5 +192,7 @@ python3 tests/manager.py --nife-dir /home/snobbledev/src/nife --build-dir /home/
 - Linux marker classification treats non-regular markers (including symlink
   and directory), unreadable files, and markers over 64 KiB as fail-closed at
   the Apply cleanup callback; snapshot/uninstall readMarker behavior is
-  unchanged.
+  unchanged. Apply now reclassifies `.default` fresh for all default
+  transitions inside the publish callback; see
+  `plans/manager-linux-default-revalidate.md`.
 - Do not push or touch the original checkout; commit on task branch.

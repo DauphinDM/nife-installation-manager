@@ -146,6 +146,33 @@ class Manager:
         raise TimeoutError((command, version))
 
 
+def paused_request(request, suffix, mutate, command, version, fail=False, **fields):
+    PAUSE_DOWNLOAD["suffix"] = suffix
+    PAUSE_DOWNLOAD["started"].clear()
+    PAUSE_DOWNLOAD["release"].clear()
+    result = {}
+
+    def run():
+        try:
+            result["value"] = request(command, version, fail=fail, **fields)
+        except BaseException as exc:
+            result["exception"] = repr(exc)
+
+    worker = threading.Thread(target=run)
+    worker.start()
+    try:
+        assert PAUSE_DOWNLOAD["started"].wait(timeout=5)
+        mutate()
+    finally:
+        PAUSE_DOWNLOAD["release"].set()
+        worker.join(timeout=15)
+        PAUSE_DOWNLOAD["suffix"] = None
+    assert not worker.is_alive()
+    assert "exception" not in result, result
+    assert "value" in result, result
+    return result["value"]
+
+
 def exercise(request, home, asset):
     root = home / "data/nife"
     stable = root / STABLE
@@ -1092,6 +1119,296 @@ def exercise_apply_marker_loss(lib, home):
                 os.environ[key] = value
 
 
+def exercise_apply_revalidate(lib, home):
+    extra_home = home.parent / "revalidate-home"
+    extra_home.mkdir()
+    saved = {key: os.environ.get(key) for key in ("HOME", "XDG_DATA_HOME")}
+    os.environ.update(HOME=str(extra_home), XDG_DATA_HOME=str(extra_home / "data"))
+    user_bin = extra_home / ".local/bin/nifec"
+    stable_suffix = f"/v{STABLE}/nife-{STABLE}-linux-x64.tar.gz"
+    nightly_suffix = f"/nightly/nife-{STABLE}-linux-x64.tar.gz"
+    try:
+        switch_root = extra_home / "data/apply-revalidate-switch"
+        user_bin.unlink(missing_ok=True)
+        manager = Manager(lib, root=switch_root)
+        try:
+            request = manager.request
+            stable = switch_root / STABLE
+            nightly = switch_root / "nightly"
+            stable_compiler = stable / "bin/nifec"
+            nightly_compiler = nightly / "bin/nifec"
+            default = switch_root / "bin/nifec"
+            marker = switch_root / ".default"
+            assert request("install", STABLE, components=["compiler"])["defaultVersion"] == STABLE
+            snapshot = request("install", "nightly", components=["compiler"])
+            assert snapshot["defaultVersion"] == STABLE
+            assert marker.read_text() == f"{STABLE}\n"
+            assert default.samefile(stable_compiler) and user_bin.samefile(stable_compiler)
+
+            def switch_during_pause():
+                marker.write_text("nightly\n")
+                default.unlink()
+                default.symlink_to(nightly_compiler)
+                user_bin.unlink()
+                user_bin.symlink_to(default)
+                assert default.samefile(nightly_compiler) and user_bin.samefile(nightly_compiler)
+
+            snapshot = paused_request(
+                request, stable_suffix, switch_during_pause,
+                "install", STABLE, components=["lib-math"]
+            )
+            assert snapshot["defaultVersion"] == "nightly"
+            assert marker.read_text() == "nightly\n"
+            assert default.is_symlink() and default.samefile(nightly_compiler)
+            assert user_bin.is_symlink() and user_bin.samefile(nightly_compiler)
+            assert (stable / ".installed/lib-math").is_file()
+            assert not (stable / ".installed/compiler").exists()
+            assert not (stable / "bin/nifec").exists()
+            assert nightly_compiler.read_bytes() == b"nightly"
+            assert not list(switch_root.glob(".nife-*"))
+            assert not list(user_bin.parent.glob(".nife-*"))
+        finally:
+            manager.destroy(manager.handle)
+
+        restore_root = extra_home / "data/apply-revalidate-restore"
+        user_bin.unlink(missing_ok=True)
+        manager = Manager(lib, root=restore_root)
+        try:
+            request = manager.request
+            stable = restore_root / STABLE
+            nightly = restore_root / "nightly"
+            stable_compiler = stable / "bin/nifec"
+            nightly_compiler = nightly / "bin/nifec"
+            default = restore_root / "bin/nifec"
+            marker = restore_root / ".default"
+            assert request("install", STABLE, components=["compiler"])["defaultVersion"] == STABLE
+            assert default.is_symlink() and default.samefile(stable_compiler)
+            assert user_bin.is_symlink() and user_bin.samefile(stable_compiler)
+            marker.unlink()
+            assert default.is_symlink() and default.samefile(stable_compiler)
+            assert user_bin.is_symlink() and user_bin.samefile(stable_compiler)
+
+            def restore_during_pause():
+                marker.write_text(f"{STABLE}\n")
+                assert default.is_symlink() and default.samefile(stable_compiler)
+                assert user_bin.is_symlink() and user_bin.samefile(stable_compiler)
+
+            snapshot = paused_request(
+                request, nightly_suffix, restore_during_pause,
+                "install", "nightly", components=["compiler"]
+            )
+            assert snapshot["defaultVersion"] == STABLE
+            assert marker.read_text() == f"{STABLE}\n"
+            assert default.is_symlink() and default.samefile(stable_compiler)
+            assert user_bin.is_symlink() and user_bin.samefile(stable_compiler)
+            assert stable_compiler.read_bytes() == STABLE.encode()
+            assert nightly_compiler.read_bytes() == b"nightly"
+            assert (nightly / ".installed/compiler").is_file()
+            assert not list(restore_root.glob(".nife-*"))
+            assert not list(user_bin.parent.glob(".nife-*"))
+        finally:
+            manager.destroy(manager.handle)
+
+        repair_root = extra_home / "data/apply-revalidate-repair"
+        user_bin.unlink(missing_ok=True)
+        manager = Manager(lib, root=repair_root)
+        try:
+            request = manager.request
+            stable = repair_root / STABLE
+            nightly = repair_root / "nightly"
+            stable_compiler = stable / "bin/nifec"
+            nightly_compiler = nightly / "bin/nifec"
+            default = repair_root / "bin/nifec"
+            marker = repair_root / ".default"
+            assert request("install", STABLE, components=["compiler"])["defaultVersion"] == STABLE
+            assert request("install", "nightly", components=["compiler"])["defaultVersion"] == STABLE
+            stable_compiler.write_bytes(b"damaged")
+
+            def switch_for_repair():
+                marker.write_text("nightly\n")
+                default.unlink()
+                default.symlink_to(nightly_compiler)
+                user_bin.unlink()
+                user_bin.symlink_to(nightly_compiler)
+                assert default.samefile(nightly_compiler) and user_bin.samefile(nightly_compiler)
+
+            snapshot = paused_request(
+                request, stable_suffix, switch_for_repair, "repair", STABLE
+            )
+            assert snapshot["defaultVersion"] == "nightly"
+            assert marker.read_text() == "nightly\n"
+            assert default.is_symlink() and default.samefile(nightly_compiler)
+            assert user_bin.is_symlink() and user_bin.samefile(nightly_compiler)
+            assert stable_compiler.read_bytes() == STABLE.encode()
+            assert nightly_compiler.read_bytes() == b"nightly"
+            assert (nightly / ".installed/compiler").is_file()
+            assert not list(repair_root.glob(".nife-*"))
+            assert not list(user_bin.parent.glob(".nife-*"))
+        finally:
+            manager.destroy(manager.handle)
+
+        auto_root = extra_home / "data/apply-revalidate-auto"
+        user_bin.unlink(missing_ok=True)
+        manager = Manager(lib, root=auto_root)
+        try:
+            request = manager.request
+            stable = auto_root / STABLE
+            nightly = auto_root / "nightly"
+            stable_compiler = stable / "bin/nifec"
+            nightly_compiler = nightly / "bin/nifec"
+            default = auto_root / "bin/nifec"
+            marker = auto_root / ".default"
+            assert request("install", STABLE, components=["compiler"])["defaultVersion"] == STABLE
+            assert request("install", "nightly", components=["compiler"])["defaultVersion"] == STABLE
+            assert default.samefile(stable_compiler) and user_bin.samefile(stable_compiler)
+            for label, blank in (("missing", None), ("blank", b""), ("whitespace", b" \t\r\n")):
+                if marker.is_dir() and not marker.is_symlink():
+                    marker.rmdir()
+                elif marker.exists() or marker.is_symlink():
+                    marker.unlink()
+                marker.write_text(f"{STABLE}\n")
+                default.unlink(missing_ok=True)
+                default.symlink_to(stable_compiler)
+                user_bin.unlink(missing_ok=True)
+                user_bin.symlink_to(default)
+                assert marker.read_text() == f"{STABLE}\n"
+                assert default.samefile(stable_compiler) and user_bin.samefile(stable_compiler)
+
+                def mutate_auto_marker(blank=blank):
+                    assert marker.read_text() == f"{STABLE}\n"
+                    assert default.samefile(stable_compiler) and user_bin.samefile(stable_compiler)
+                    if blank is None:
+                        marker.unlink()
+                    else:
+                        marker.write_bytes(blank)
+
+                snapshot = paused_request(
+                    request, nightly_suffix, mutate_auto_marker,
+                    "install", "nightly", components=["compiler"]
+                )
+                assert snapshot["defaultVersion"] == "nightly"
+                assert marker.read_text() == "nightly\n"
+                assert default.is_symlink() and default.samefile(nightly_compiler)
+                assert user_bin.is_symlink() and user_bin.samefile(nightly_compiler)
+                assert stable_compiler.read_bytes() == STABLE.encode()
+                assert nightly_compiler.read_bytes() == b"nightly"
+                assert not list(auto_root.glob(".nife-*"))
+                assert not list(user_bin.parent.glob(".nife-*"))
+        finally:
+            manager.destroy(manager.handle)
+
+        external_marker = extra_home / "bad-marker-target"
+        external_marker.write_bytes(b"external")
+        variants = [
+            ("directory", "Unsafe default compiler destination"),
+            ("symlink", "Unsafe default compiler destination"),
+            ("oversized", "Default marker is too large"),
+        ]
+        if os.geteuid() != 0:
+            variants.append(("unreadable", "Cannot read default marker"))
+        for kind, expected in variants:
+            bad_root = extra_home / f"data/apply-bad-{kind}"
+            user_bin.unlink(missing_ok=True)
+            manager = Manager(lib, root=bad_root)
+            try:
+                request = manager.request
+                stable = bad_root / STABLE
+                compiler = stable / "bin/nifec"
+                default = bad_root / "bin/nifec"
+                marker = bad_root / ".default"
+                assert request("install", STABLE, components=["compiler"])["defaultVersion"] == STABLE
+                assert default.is_symlink() and default.samefile(compiler)
+                assert user_bin.is_symlink() and user_bin.samefile(compiler)
+                modes = [
+                    ("remove", "install", {"components": ["lib-math"]}),
+                    ("repair", "repair", {}),
+                ]
+                for mode, command, fields in modes:
+                    if marker.is_dir() and not marker.is_symlink():
+                        marker.rmdir()
+                    elif marker.exists() or marker.is_symlink():
+                        marker.unlink()
+                    marker.write_text(f"{STABLE}\n")
+                    default.unlink(missing_ok=True)
+                    default.symlink_to(compiler)
+                    user_bin.unlink(missing_ok=True)
+                    user_bin.symlink_to(default)
+                    assert marker.read_text() == f"{STABLE}\n"
+                    assert default.samefile(compiler) and user_bin.samefile(compiler)
+                    baseline = {str(path.relative_to(stable)): path.read_bytes()
+                                for path in stable.rglob("*") if path.is_file()}
+                    baseline_inodes = {str(path.relative_to(stable)): path.lstat().st_ino
+                                       for path in stable.rglob("*")}
+                    stable_inode = stable.lstat().st_ino
+                    bad = {}
+
+                    def replace_marker():
+                        if kind == "directory":
+                            marker.unlink()
+                            marker.mkdir()
+                        elif kind == "symlink":
+                            marker.unlink()
+                            marker.symlink_to(external_marker)
+                        elif kind == "oversized":
+                            marker.write_bytes(b" " * 65537)
+                        else:
+                            marker.chmod(0o000)
+                        status = marker.lstat()
+                        bad["mode"] = status.st_mode
+                        bad["ino"] = status.st_ino
+                        bad["mtime"] = status.st_mtime_ns
+                        if kind == "oversized":
+                            bad["content"] = marker.read_bytes()
+                        elif kind == "symlink":
+                            bad["target"] = os.readlink(marker)
+
+                    try:
+                        error = paused_request(
+                            request, stable_suffix, replace_marker,
+                            command, STABLE, fail=True, **fields
+                        )
+                        assert expected in error, error
+                        status = marker.lstat()
+                        assert status.st_mode == bad["mode"]
+                        assert status.st_ino == bad["ino"]
+                        assert status.st_mtime_ns == bad["mtime"]
+                        if kind == "directory":
+                            assert marker.is_dir()
+                        elif kind == "symlink":
+                            assert marker.is_symlink() and os.readlink(marker) == bad["target"]
+                        elif kind == "oversized":
+                            assert marker.is_file() and marker.read_bytes() == bad["content"] == b" " * 65537
+                        else:
+                            assert marker.is_file()
+                        assert compiler.read_bytes() == STABLE.encode()
+                        assert (stable / ".installed/compiler").is_file()
+                        assert compiler.lstat().st_ino == baseline_inodes["bin/nifec"]
+                        assert stable.lstat().st_ino == stable_inode
+                        assert {str(path.relative_to(stable)): path.read_bytes()
+                                for path in stable.rglob("*") if path.is_file()} == baseline
+                        assert {str(path.relative_to(stable)): path.lstat().st_ino
+                                for path in stable.rglob("*")} == baseline_inodes
+                        assert default.is_symlink() and default.samefile(compiler)
+                        assert user_bin.is_symlink() and user_bin.samefile(compiler)
+                        assert not list(bad_root.glob(".nife-*"))
+                        assert not list(user_bin.parent.glob(".nife-*"))
+                    finally:
+                        if kind == "unreadable":
+                            marker.chmod(0o644)
+                    if kind == "unreadable":
+                        assert marker.read_bytes() == f"{STABLE}\n".encode()
+            finally:
+                manager.destroy(manager.handle)
+    finally:
+        PAUSE_DOWNLOAD["suffix"] = None
+        PAUSE_DOWNLOAD["release"].set()
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--lib", type=Path, required=True)
@@ -1118,6 +1435,7 @@ def main():
                 exercise_defaults(args.lib, home)
                 exercise_uninstall_marker_loss(args.lib, home)
                 exercise_apply_marker_loss(args.lib, home)
+                exercise_apply_revalidate(args.lib, home)
             finally:
                 server.shutdown()
                 thread.join()
