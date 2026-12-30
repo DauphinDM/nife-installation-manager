@@ -150,16 +150,6 @@ private void SendGroupHeadingToken(u64 host, i32 slot, in buffer token, i32 toke
     Neat.SendBuffer(host, in cmd, pos);
 }
 
-private void SendDisableGroupHeading(u64 host, i32 slot, bool disabled, ref buffer cmd) {
-    mut i32 pos = 0;
-    if (!MC.AppendText(ref cmd, ref pos, "{\"neat\":\"value\",\"id\":\"")) { return; }
-    if (!MC.AppendGroupHeadingId(ref cmd, ref pos, slot)) { return; }
-    if (!MC.AppendText(ref cmd, ref pos, "\",\"disabled\":")) { return; }
-    if (!MC.AppendText(ref cmd, ref pos, disabled ? "true" : "false")) { return; }
-    if (!MC.AppendText(ref cmd, ref pos, "}")) { return; }
-    Neat.SendBuffer(host, in cmd, pos);
-}
-
 private void SendLibrariesHeading(u64 host, in MC.State s, ref buffer cmd, ref buffer token) {
     i32 length = MC.BuildLibrariesHeadingToken(ref token, s);
     if (length > 0) { SendUpdateToken(host, "comp-group-libs", in token, length, ref cmd); }
@@ -576,7 +566,6 @@ private void RenderComponentLocks(u64 host, in MC.State s, ref buffer cmd) {
     while (i < MC.MaxComponents) {
         if (s.Components[i].Valid) {
             SendDisableComponent(host, i, locked, ref cmd);
-            SendDisableGroupHeading(host, i, locked, ref cmd);
         }
         i += 1;
     }
@@ -1142,18 +1131,6 @@ private void HandleUiMessage(u64 host, u64 helper, ref MC.State s, in buffer msg
         if (MC.SpanStringEquals(in msg, actionSpan, "select-all")) {
             MC.DisarmUninstall(ref s);
             if (MC.ToggleSelectAll(ref s)) {
-                RenderComponents(host, ref s, in catalogDoc, ref cmd, ref token);
-                RenderComponentLocks(host, s, ref cmd);
-            }
-            RenderActions(host, s, ref cmd, ref token);
-            return;
-        }
-        if (MC.SpanStringEquals(in msg, actionSpan, "toggle-group")) {
-            if (!hasId) { return; }
-            mut i32 groupSlot = -1;
-            if (!MC.ParseGroupHeadingSlotId(in msg, idSpan, ref groupSlot)) { return; }
-            MC.DisarmUninstall(ref s);
-            if (MC.ToggleComponentGroup(ref s, in catalogDoc, groupSlot)) {
                 RenderComponents(host, ref s, in catalogDoc, ref cmd, ref token);
                 RenderComponentLocks(host, s, ref cmd);
             }

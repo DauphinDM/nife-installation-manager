@@ -76,216 +76,216 @@
       <panel class="components-frame">
         <scroll id="components-scroll" class="components-scroll">
           <col class="components-stack">
-            <button id="comp-group-tools" action="toggle-group" kind="ghost" class="component-group group-action hidden" disabled="true">Toolchain</button>
+            <text id="comp-group-tools" class="component-group hidden">Toolchain</text>
             <col id="comp-slot-compiler" class="component-row">
               <checkbox id="comp-compiler" name="comp-compiler" class="component-check" label-width="140" disabled="true">Compiler</checkbox>
             </col>
-            <button id="comp-group-std-1" action="toggle-group" kind="ghost" class="component-group group-action hidden" disabled="true">Libraries</button>
+            <text id="comp-group-std-1" class="component-group hidden">Libraries</text>
             <col id="comp-slot-libraries" class="component-row hidden">
               <checkbox id="comp-libraries" name="comp-libraries" class="component-check" label-width="140" disabled="true">Libraries</checkbox>
             </col>
-            <button id="comp-group-std-2" action="toggle-group" kind="ghost" class="component-group group-action hidden" disabled="true">Extras</button>
+            <text id="comp-group-std-2" class="component-group hidden">Extras</text>
             <col id="comp-slot-examples" class="component-row">
               <checkbox id="comp-examples" name="comp-examples" class="component-check" label-width="140" disabled="true">Examples</checkbox>
             </col>
-            <button id="comp-group-std-3" action="toggle-group" kind="ghost" class="component-group group-action hidden" disabled="true">Extras</button>
+            <text id="comp-group-std-3" class="component-group hidden">Extras</text>
             <col id="comp-slot-engine" class="component-row">
               <checkbox id="comp-engine" name="comp-engine" class="component-check" label-width="140" disabled="true">Engine</checkbox>
             </col>
-            <button id="comp-group-std-4" action="toggle-group" kind="ghost" class="component-group group-action hidden" disabled="true">Extras</button>
+            <text id="comp-group-std-4" class="component-group hidden">Extras</text>
             <col id="comp-slot-docs" class="component-row">
               <checkbox id="comp-docs" name="comp-docs" class="component-check" label-width="140" disabled="true">Documentation</checkbox>
             </col>
             <text id="comp-group-libs" class="component-group component-section hidden">Libraries</text>
-            <button id="comp-group-lib-0" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-0" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-0" class="component-row hidden">
               <checkbox id="comp-lib-0" name="comp-lib-0" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-1" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-1" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-1" class="component-row hidden">
               <checkbox id="comp-lib-1" name="comp-lib-1" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-2" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-2" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-2" class="component-row hidden">
               <checkbox id="comp-lib-2" name="comp-lib-2" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-3" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-3" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-3" class="component-row hidden">
               <checkbox id="comp-lib-3" name="comp-lib-3" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-4" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-4" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-4" class="component-row hidden">
               <checkbox id="comp-lib-4" name="comp-lib-4" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-5" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-5" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-5" class="component-row hidden">
               <checkbox id="comp-lib-5" name="comp-lib-5" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-6" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-6" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-6" class="component-row hidden">
               <checkbox id="comp-lib-6" name="comp-lib-6" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-7" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-7" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-7" class="component-row hidden">
               <checkbox id="comp-lib-7" name="comp-lib-7" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-8" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-8" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-8" class="component-row hidden">
               <checkbox id="comp-lib-8" name="comp-lib-8" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-9" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-9" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-9" class="component-row hidden">
               <checkbox id="comp-lib-9" name="comp-lib-9" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-10" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-10" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-10" class="component-row hidden">
               <checkbox id="comp-lib-10" name="comp-lib-10" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-11" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-11" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-11" class="component-row hidden">
               <checkbox id="comp-lib-11" name="comp-lib-11" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-12" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-12" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-12" class="component-row hidden">
               <checkbox id="comp-lib-12" name="comp-lib-12" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-13" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-13" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-13" class="component-row hidden">
               <checkbox id="comp-lib-13" name="comp-lib-13" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-14" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-14" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-14" class="component-row hidden">
               <checkbox id="comp-lib-14" name="comp-lib-14" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-15" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-15" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-15" class="component-row hidden">
               <checkbox id="comp-lib-15" name="comp-lib-15" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-16" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-16" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-16" class="component-row hidden">
               <checkbox id="comp-lib-16" name="comp-lib-16" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-17" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-17" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-17" class="component-row hidden">
               <checkbox id="comp-lib-17" name="comp-lib-17" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-18" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-18" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-18" class="component-row hidden">
               <checkbox id="comp-lib-18" name="comp-lib-18" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-19" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-19" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-19" class="component-row hidden">
               <checkbox id="comp-lib-19" name="comp-lib-19" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-20" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-20" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-20" class="component-row hidden">
               <checkbox id="comp-lib-20" name="comp-lib-20" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-21" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-21" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-21" class="component-row hidden">
               <checkbox id="comp-lib-21" name="comp-lib-21" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-22" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-22" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-22" class="component-row hidden">
               <checkbox id="comp-lib-22" name="comp-lib-22" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-23" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-23" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-23" class="component-row hidden">
               <checkbox id="comp-lib-23" name="comp-lib-23" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-24" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-24" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-24" class="component-row hidden">
               <checkbox id="comp-lib-24" name="comp-lib-24" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-25" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-25" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-25" class="component-row hidden">
               <checkbox id="comp-lib-25" name="comp-lib-25" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-26" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-26" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-26" class="component-row hidden">
               <checkbox id="comp-lib-26" name="comp-lib-26" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-27" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-27" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-27" class="component-row hidden">
               <checkbox id="comp-lib-27" name="comp-lib-27" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-28" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-28" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-28" class="component-row hidden">
               <checkbox id="comp-lib-28" name="comp-lib-28" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-29" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-29" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-29" class="component-row hidden">
               <checkbox id="comp-lib-29" name="comp-lib-29" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-30" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-30" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-30" class="component-row hidden">
               <checkbox id="comp-lib-30" name="comp-lib-30" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-31" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-31" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-31" class="component-row hidden">
               <checkbox id="comp-lib-31" name="comp-lib-31" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-32" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-32" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-32" class="component-row hidden">
               <checkbox id="comp-lib-32" name="comp-lib-32" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-33" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-33" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-33" class="component-row hidden">
               <checkbox id="comp-lib-33" name="comp-lib-33" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-34" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-34" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-34" class="component-row hidden">
               <checkbox id="comp-lib-34" name="comp-lib-34" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-35" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-35" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-35" class="component-row hidden">
               <checkbox id="comp-lib-35" name="comp-lib-35" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-36" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-36" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-36" class="component-row hidden">
               <checkbox id="comp-lib-36" name="comp-lib-36" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-37" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-37" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-37" class="component-row hidden">
               <checkbox id="comp-lib-37" name="comp-lib-37" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-38" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-38" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-38" class="component-row hidden">
               <checkbox id="comp-lib-38" name="comp-lib-38" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-39" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-39" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-39" class="component-row hidden">
               <checkbox id="comp-lib-39" name="comp-lib-39" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-40" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-40" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-40" class="component-row hidden">
               <checkbox id="comp-lib-40" name="comp-lib-40" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-41" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-41" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-41" class="component-row hidden">
               <checkbox id="comp-lib-41" name="comp-lib-41" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-42" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-42" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-42" class="component-row hidden">
               <checkbox id="comp-lib-42" name="comp-lib-42" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-43" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-43" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-43" class="component-row hidden">
               <checkbox id="comp-lib-43" name="comp-lib-43" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-44" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-44" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-44" class="component-row hidden">
               <checkbox id="comp-lib-44" name="comp-lib-44" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-45" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-45" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-45" class="component-row hidden">
               <checkbox id="comp-lib-45" name="comp-lib-45" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-46" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-46" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-46" class="component-row hidden">
               <checkbox id="comp-lib-46" name="comp-lib-46" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>
-            <button id="comp-group-lib-47" action="toggle-group" kind="ghost" class="component-group group-action component-subgroup hidden" disabled="true">Category</button>
+            <text id="comp-group-lib-47" class="component-group component-subgroup hidden">Category</text>
             <col id="comp-slot-lib-47" class="component-row hidden">
               <checkbox id="comp-lib-47" name="comp-lib-47" class="component-check" label-width="140" disabled="true">Library</checkbox>
             </col>

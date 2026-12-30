@@ -49,12 +49,7 @@ REQUIRED_ACTIONS = {
     "set-default": "set-default",
     "open-folder": "open-folder",
     "banner-dismiss": "dismiss-banner",
-    "comp-group-tools": "toggle-group",
 }
-for _i in range(4):
-    REQUIRED_ACTIONS[f"comp-group-std-{_i + 1}"] = "toggle-group"
-for _i in range(48):
-    REQUIRED_ACTIONS[f"comp-group-lib-{_i}"] = "toggle-group"
 for _i in range(8):
     REQUIRED_ACTIONS[f"release-{_i}"] = "select-release"
 
@@ -200,17 +195,19 @@ def check_sources() -> None:
         raise AssertionError("visibility commands must target slot containers (release-slot-N/comp-slot-*)")
     if "AppendReleaseSlotId" in vis_block or "AppendComponentSlotId" in vis_block:
         raise AssertionError("visibility commands must not target controls instead of hidden slot containers")
-    if "AppendGroupHeadingId" not in main_src or "ToggleComponentGroup" not in main_src or '"toggle-group"' not in main_src:
-        raise AssertionError("main.nife must wire category heading visibility and toggle-group actions")
-    if "MC.ParseGroupHeadingSlotId" not in main_src:
-        raise AssertionError("main.nife must parse category heading ids through manager_core")
+    for removed in ("toggle-group", "ToggleComponentGroup", "CanToggleComponentGroup",
+                    "ParseGroupHeadingSlotId", "SendDisableGroupHeading"):
+        if removed in main_src or removed in core_src or removed in vis_block:
+            raise AssertionError(f"category headings must be display-only; found {removed}")
+    if "AppendGroupHeadingId" not in main_src or "SendGroupHeadingToken" not in main_src:
+        raise AssertionError("main.nife must render category headings without controls")
     lock_start = main_src.find("private void RenderComponentLocks")
     lock_end = main_src.find("private void RenderReleaseLocks", lock_start)
     if lock_start < 0 or lock_end <= lock_start:
         raise AssertionError("main.nife component lock renderer not found")
     lock_block = main_src[lock_start:lock_end]
-    if "SendDisableGroupHeading" not in lock_block or "MC.ComponentsLocked" not in lock_block:
-        raise AssertionError("component lock rendering must gate category heading buttons through ComponentsLocked")
+    if "SendDisableComponent" not in lock_block or "MC.ComponentsLocked" not in lock_block:
+        raise AssertionError("component lock rendering must gate checkboxes through ComponentsLocked")
     vis_fn_start = main_src.find("private void UpdateComponentVisibility")
     vis_fn_end = main_src.find("private void ShowBannerToken", vis_fn_start)
     if vis_fn_start < 0 or vis_fn_end <= vis_fn_start:
@@ -218,9 +215,9 @@ def check_sources() -> None:
     vis_fn = main_src[vis_fn_start:vis_fn_end]
     if "IsFirstVisibleInGroup" not in vis_fn or "AppendGroupHeadingVisibilityItem" not in vis_fn:
         raise AssertionError("component visibility must show the first visible heading per category")
-    for helper in ("ParseGroupHeadingSlotId", "ComponentsLocked", "IsFirstVisibleInGroup",
-                   "ToggleComponentGroup"):
-        if f"public bool {helper}(" not in core_src:
+    for helper in ("ComponentsLocked", "IsFirstVisibleInGroup", "BuildGroupHeadingToken",
+                   "BuildLibrariesHeadingToken", "CountGroupComponents"):
+        if f"public bool {helper}(" not in core_src and f"public i32 {helper}(" not in core_src and f"public void {helper}(" not in core_src:
             raise AssertionError(f"manager_core.nife is missing {helper}")
     for helper in ("IsValidRange", "TryGetField", "ArrayLengthBytes", "ArrayItemBytes",
                    "DecodeStringBytes"):
@@ -261,17 +258,15 @@ def check_ui_assets(work: Path) -> None:
     for node_id in ("comp-compiler", "comp-lib-0", "comp-lib-47"):
         if elements[node_id].tag != "checkbox":
             raise AssertionError(f"{node_id} must be a checkbox")
-    for node_id in ("comp-group-tools", "comp-group-std-1", "comp-group-lib-0", "comp-group-lib-47"):
-        if elements[node_id].tag != "button":
-            raise AssertionError(f"{node_id} must be a group toggle button")
-        if elements[node_id].attrib.get("action") != "toggle-group":
-            raise AssertionError(f"{node_id} must use the toggle-group action")
+    for node_id in ("comp-group-tools", "comp-group-std-1", "comp-group-lib-0",
+                    "comp-group-lib-47", "comp-group-libs"):
+        if elements[node_id].tag != "text":
+            raise AssertionError(f"{node_id} must be a display-only text heading")
         if "hidden" not in elements[node_id].attrib.get("class", "").split():
             raise AssertionError(f"{node_id} must start hidden")
-    if elements["comp-group-libs"].tag != "text":
-        raise AssertionError("comp-group-libs must remain a section heading")
-    if "hidden" not in elements["comp-group-libs"].attrib.get("class", "").split():
-        raise AssertionError("comp-group-libs must start hidden")
+        for forbidden in ("action", "kind", "disabled"):
+            if forbidden in elements[node_id].attrib:
+                raise AssertionError(f"{node_id} must not carry {forbidden}")
     if elements["component-filter"].tag != "input":
         raise AssertionError("component-filter must be an input")
     if elements["component-filter"].attrib.get("type") != "search":
@@ -287,8 +282,10 @@ def check_ui_assets(work: Path) -> None:
         raise AssertionError("app.ui.css must include light theme variable overrides")
     if ".filter-input" not in css:
         raise AssertionError("app.ui.css must style .filter-input")
-    if ".group-action" not in css or ".component-subgroup" not in css:
-        raise AssertionError("app.ui.css must style category heading toggles")
+    if ".component-subgroup" not in css or ".component-group" not in css:
+        raise AssertionError("app.ui.css must style category headings")
+    if ".group-action" in css:
+        raise AssertionError("app.ui.css must not keep unused button heading styles")
     preview = work / "ui-preview"
     run([sys.executable, NIFE_REPO / "tools" / "neat" / "neat.py", "build", xml_path,
          "--css", css_path, "-o", preview], timeout=60)
@@ -397,10 +394,8 @@ int main() {
   if (!c.has_checked || !c.checked || !c.has_disabled || c.disabled) return 12;
   if (!neatu::parseHostCommand("{\"neat\":\"update\",\"id\":\"comp-group-lib-47\",\"text\":\"Math - 1 of 5 selected\"}", c)) return 13;
   if (c.kind != "update" || !c.has_text || c.text != "Math - 1 of 5 selected") return 14;
-  if (!neatu::parseHostCommand("{\"neat\":\"value\",\"id\":\"comp-group-tools\",\"disabled\":true}", c)) return 15;
-  if (c.kind != "value" || !c.has_disabled || !c.disabled) return 16;
-  if (!neatu::parseHostCommand("{\"neat\":\"visible\",\"visible\":false,\"ids\":[\"comp-group-libs\",\"comp-group-tools\",\"comp-group-lib-47\"]}", c)) return 17;
-  if (c.kind != "visible" || c.visible || c.ids.size() != 3 || c.ids[2] != "comp-group-lib-47") return 18;
+  if (!neatu::parseHostCommand("{\"neat\":\"visible\",\"visible\":false,\"ids\":[\"comp-group-libs\",\"comp-group-tools\",\"comp-group-lib-47\"]}", c)) return 15;
+  if (c.kind != "visible" || c.visible || c.ids.size() != 3 || c.ids[2] != "comp-group-lib-47") return 16;
   std::printf("host-command-probe: ok\n");
   return 0;
 }

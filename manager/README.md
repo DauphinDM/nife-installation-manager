@@ -66,7 +66,6 @@ theme="dark" name="nife-installation-manager">`.
 | `component-filter` | `input` | Case-insensitive filter over component name/description, updating visible rows and match note. |
 | `comp-compiler`, `comp-libraries`, `comp-examples`, `comp-engine`, `comp-docs` | `change` (id identifies component) | Standard component selection. |
 | `comp-lib-0`..`comp-lib-47` | `change` (id identifies component) | Library component selection (up to 48 catalog libraries), ordered by catalog group. |
-| `comp-group-tools`, `comp-group-std-1`..`comp-group-std-4`, `comp-group-lib-0`..`comp-group-lib-47` | `toggle-group` click (id identifies group slot) | Category heading; toggles every component in that catalog group and shows `Group - N of M selected`. |
 | `select-all` | `select-all` | Select all valid components or clear all. |
 | `install` | `install` | Primary button; label `Install`/`Apply changes`; sends `install` with selected component ids. |
 | `repair` | `repair` | Sends `repair` for the selected installed release. |
@@ -79,15 +78,17 @@ Display/status ids updated by the host: `release-slot-0`..`release-slot-7`
 (containers; `selected` marks the current one), the `detail` text of each
 `release-N` (`Default`/`Installed`), `release-title`, `release-meta`,
 `release-notes` (Markdown flattened to a short paragraph), `root-path`,
-`banner`, `banner-text`, the component group headings (`comp-group-tools`,
-`comp-group-std-1`..`comp-group-std-4`, `comp-group-lib-0`..`comp-group-lib-47`,
-plus the `Libraries` section heading `comp-group-libs`), `components-count`,
-`components-note`, `status-text`, and `progress` (`max="100"`).
+`banner`, `banner-text`, the display-only component group headings
+(`comp-group-tools`, `comp-group-std-1`..`comp-group-std-4`,
+`comp-group-lib-0`..`comp-group-lib-47`, plus the `Libraries` section heading
+`comp-group-libs`), `components-count`, `components-note`, `status-text`, and
+`progress` (`max="100"`). Category headings are plain `<text>` nodes, not
+controls.
 
 State/gating rules:
 
-- All requests and operations disable the action buttons, release cards,
-  component checkboxes, and category heading toggles while pending.
+- All requests and operations disable the action buttons, release cards, and
+  component checkboxes while pending.
 - `install` requires a ready catalog and at least one selected component; its
   label is `Apply changes` when the selected release is installed.
 - `repair`, `uninstall`, and `set-default` are hidden unless the selected release
@@ -102,9 +103,9 @@ State/gating rules:
   (other standard components). Standard rows keep their catalog group headings;
   library slots are stably grouped by first catalog appearance of each group,
   with catalog order preserved inside a group.
-- Category headings show `Group - N of M selected` and toggle the whole group
-  (select all remaining, or clear when all are selected). Library category
-  headings sit under the `Libraries - N of M selected` section heading.
+- Category headings show `Group - N of M selected`; library category headings
+  sit under the `Libraries - N of M selected` section heading. Headings are
+  display-only text: selection stays on component checkboxes and `select-all`.
 - Component filtering matches name or description case-insensitively, persists
   across rerenders/release switches, and shows `Showing N of M components.` or
   `No components match the filter.` while the catalog is ready. Group headings
