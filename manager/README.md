@@ -22,8 +22,9 @@ embedded browser.
 `main.nife` builds every screen update as a host JSON command sent through
 `Neat.SendBuffer` (`update`, `value`, batched `visible`, and `class`) and
 correlates helper responses by request id. Helper async `progress` events drive
-the status text and 0..100 progress bar. Errors appear in the native banner and
-status line.
+the 0..100 progress bar and update status text only while status is unlocked,
+so pinned errors and operation results are not overwritten. Errors appear in the
+native banner and status line.
 
 On Windows, `NifeInstallationManager.exe` is a small wrapper/CLI with icon and
 manifest. Launching it without CLI arguments starts `NifeManagerApp.exe` (the
@@ -103,10 +104,12 @@ State/gating rules:
   for a different selected slot, and reloads the catalog after a failed or
   malformed/oversized refresh response so component gating recovers.
 - A failed or malformed snapshot/refresh response keeps its error banner and
-  error status pinned across the paired response and catalog recovery; the
-  catalog reload only restores component gating, while a later successful
-  refresh or release selection clears the error. Operation success messages
-  stay pinned with the old banner hidden across their catalog reload.
+  error status pinned across refresh progress events, the paired response, and
+  catalog recovery; the catalog reload only restores component gating, while a
+  later successful refresh or release selection clears the error. Invalid,
+  oversized, or apply-failed catalog responses also set status
+  `Could not load components`. Operation success messages stay pinned with the
+  old banner hidden across their catalog reload.
 - `install` requires a ready catalog and at least one selected component; its
   label is `Apply changes` when the selected release is installed.
 - `repair`, `uninstall`, and `set-default` are hidden unless the selected release

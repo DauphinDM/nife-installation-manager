@@ -56,6 +56,42 @@ private bool NeatHas(str needle) {
     return false;
 }
 
+private bool NeatLastStatusHas(str needle) {
+    mut buffer data = Buffer.New(16384);
+    mut i32 count = 0;
+    unsafe { count = probe_neat_count(); }
+    mut i32 last = -1;
+    mut i32 i = 0;
+    while (i < count) {
+        mut i32 length = -1;
+        unsafe { length = probe_neat_get(i, ref data, 16384); }
+        if (length > 0 && BufferContains(in data, length, "\"id\":\"status-text\"")) { last = i; }
+        i += 1;
+    }
+    if (last < 0) { return false; }
+    mut i32 lastLength = -1;
+    unsafe { lastLength = probe_neat_get(last, ref data, 16384); }
+    return lastLength > 0 && BufferContains(in data, lastLength, needle);
+}
+
+private bool NeatLastBannerVisible() {
+    mut buffer data = Buffer.New(16384);
+    mut i32 count = 0;
+    unsafe { count = probe_neat_count(); }
+    mut i32 last = -1;
+    mut i32 i = 0;
+    while (i < count) {
+        mut i32 length = -1;
+        unsafe { length = probe_neat_get(i, ref data, 16384); }
+        if (length > 0 && BufferContains(in data, length, "\"id\":\"banner\"")) { last = i; }
+        i += 1;
+    }
+    if (last < 0) { return false; }
+    mut i32 lastLength = -1;
+    unsafe { lastLength = probe_neat_get(last, ref data, 16384); }
+    return lastLength > 0 && BufferContains(in data, lastLength, "\"visible\":true");
+}
+
 private bool NifeHas(str needle) {
     mut buffer data = Buffer.New(8192);
     mut i32 count = 0;
@@ -271,7 +307,8 @@ private i32 TestCatalogVersionMismatch() {
     if (s.ValidComponents != 0 || s.SelectedComponents != 0) { return 4; }
     if (!s.StatusLocked || !s.BannerShown) { return 5; }
     if (!NeatHas("Components response was invalid")) { return 6; }
-    if (NifeCount() != 0) { return 7; }
+    if (!NeatLastStatusHas("Could not load components")) { return 7; }
+    if (NifeCount() != 0) { return 8; }
     return 0;
 }
 
@@ -297,7 +334,50 @@ private i32 TestInvalidCatalog() {
     if (s.ValidComponents != 0 || s.SelectedComponents != 0) { return 4; }
     if (!s.StatusLocked || !s.BannerShown) { return 5; }
     if (!NeatHas("Components response was invalid")) { return 6; }
-    if (NifeCount() != 0) { return 7; }
+    if (!NeatLastStatusHas("Could not load components")) { return 7; }
+    if (NifeCount() != 0) { return 8; }
+    return 0;
+}
+
+private i32 TestOversizedCatalog() {
+    mut MC.State s = MC.NewState();
+    mut buffer releasesDoc = Buffer.New(65536);
+    mut buffer snapshotDoc = Buffer.New(65536);
+    mut buffer catalogDoc = Buffer.New(256);
+    i32 snapshotLength = Fill(ref snapshotDoc, "{\"id\":2,\"ok\":true,\"data\":{\"root\":\"/home/test/.local/share/nife\",\"defaultVersion\":\"0.8.1\",\"installed\":[{\"id\":\"0.8.1\",\"baseVersion\":\"0.8.1\",\"channel\":\"stable\",\"components\":[\"compiler\"],\"isDefault\":true,\"meta\":{}}]}}");
+    i32 releasesLength = Fill(ref releasesDoc, "{\"id\":10,\"ok\":true,\"data\":{\"releases\":[{\"id\":\"0.8.1\",\"channel\":\"stable\",\"title\":\"Nife 0.8.1\",\"notes\":\"\"}]}}");
+    if (snapshotLength < 0 || releasesLength < 0) { return 1; }
+    s.HelperReady = true;
+    s.SnapshotLen = snapshotLength;
+    s.ReleasesLen = releasesLength;
+    if (!MC.ApplySnapshot(ref s, in snapshotDoc, in releasesDoc)) { return 2; }
+    if (!MC.ApplyReleases(ref s, in releasesDoc, in snapshotDoc)) { return 3; }
+    if (MC.BeginPending(ref s, MC.PendingCatalog, s.SelectedSlot, 0) != 1) { return 4; }
+    s.CatalogState = MC.CatalogLoading;
+    s.CatalogSlot = s.SelectedSlot;
+    ResetProbes();
+    mut buffer msg = Buffer.New(4096);
+    mut i32 pos = 0;
+    if (!MC.AppendText(ref msg, ref pos, "{\"id\":1,\"ok\":true,\"data\":{\"version\":\"0.8.1\",\"legacy\":false,\"components\":[{\"id\":\"compiler\",\"name\":\"Compiler\",\"description\":\"")) { return 5; }
+    mut i32 piece = 0;
+    while (piece < 8) {
+        if (!MC.AppendText(ref msg, ref pos, "0123456789012345678901234567890123456789012345678901234567890123")) { return 6; }
+        piece += 1;
+    }
+    if (!MC.AppendText(ref msg, ref pos, "\",\"group\":\"Toolchain\",\"installed\":false}]}}")) { return 7; }
+    mut buffer requestBuf = Buffer.New(8192);
+    mut buffer cmd = Buffer.New(16384);
+    mut buffer token = Buffer.New(16384);
+    mut buffer decoded = Buffer.New(16384);
+    HandleHelperMessage(1, 1, ref s, in msg, pos,
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.CatalogState != MC.CatalogError || s.CatalogSlot != -1) { return 8; }
+    if (s.ValidComponents != 0 || s.SelectedComponents != 0) { return 9; }
+    if (!s.StatusLocked || !s.BannerShown) { return 10; }
+    if (!NeatHas("Catalog response was too large")) { return 11; }
+    if (!NeatLastStatusHas("Could not load components")) { return 12; }
+    if (NifeCount() != 0) { return 13; }
     return 0;
 }
 
@@ -320,24 +400,40 @@ private i32 SnapshotFailureRefreshCase(str snapshotResponse, str expectedBanner)
                         ref requestBuf, ref cmd, ref token, ref decoded);
     if (!s.StatusLocked || !s.BannerShown) { return 4; }
     if (!NeatHas(expectedBanner)) { return 5; }
+    if (!NeatLastStatusHas("Could not read installed versions")) { return 6; }
+    if (!NeatLastBannerVisible()) { return 7; }
+    mut buffer progressStart = Str.ToBuffer("{\"event\":\"progress\",\"id\":2,\"operation\":\"refresh\",\"phase\":\"download\",\"done\":0,\"total\":1,\"message\":\"Fetching releases\"}");
+    HandleHelperMessage(1, 1, ref s, in progressStart, Buffer.Length(in progressStart),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    mut buffer progressDone = Str.ToBuffer("{\"event\":\"progress\",\"id\":2,\"operation\":\"refresh\",\"phase\":\"done\",\"done\":1,\"total\":1,\"message\":\"Releases updated\"}");
+    HandleHelperMessage(1, 1, ref s, in progressDone, Buffer.Length(in progressDone),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (!s.StatusLocked || !s.BannerShown) { return 8; }
+    if (!NeatLastStatusHas("Could not read installed versions")) { return 9; }
+    if (!NeatLastBannerVisible()) { return 10; }
     mut buffer refreshMsg = Str.ToBuffer("{\"id\":2,\"ok\":true,\"data\":{\"releases\":[{\"id\":\"nightly\",\"channel\":\"nightly\",\"title\":\"Nightly\",\"notes\":\"Nightly build\"},{\"id\":\"0.8.1\",\"channel\":\"stable\",\"title\":\"Nife 0.8.1\",\"notes\":\"\"}]}}");
     HandleHelperMessage(1, 1, ref s, in refreshMsg, Buffer.Length(in refreshMsg),
                         ref releasesDoc, ref snapshotDoc, ref catalogDoc,
                         ref requestBuf, ref cmd, ref token, ref decoded);
-    if (!s.StatusLocked || !s.BannerShown) { return 6; }
-    if (s.CatalogState != MC.CatalogLoading || !MC.HasPendingKind(s, MC.PendingCatalog)) { return 7; }
-    if (!NifeHas("\"command\":\"catalog\"") || !NifeHas("\"version\":\"0.8.1\"")) { return 8; }
-    if (NeatHas("\"id\":\"banner\",\"visible\":false")) { return 9; }
-    if (NeatHas("\"id\":\"status-text\",\"text\":\"Ready\"")) { return 10; }
+    if (!s.StatusLocked || !s.BannerShown) { return 11; }
+    if (!NeatLastStatusHas("Could not read installed versions")) { return 12; }
+    if (!NeatLastBannerVisible()) { return 13; }
+    if (s.CatalogState != MC.CatalogLoading || !MC.HasPendingKind(s, MC.PendingCatalog)) { return 14; }
+    if (!NifeHas("\"command\":\"catalog\"") || !NifeHas("\"version\":\"0.8.1\"")) { return 15; }
+    if (NeatHas("\"id\":\"banner\",\"visible\":false")) { return 16; }
+    if (NeatLastStatusHas("Ready")) { return 17; }
     mut buffer catalogMsg = Str.ToBuffer("{\"id\":3,\"ok\":true,\"data\":{\"version\":\"0.8.1\",\"legacy\":false,\"components\":[{\"id\":\"compiler\",\"name\":\"Compiler\",\"description\":\"Nife compiler\",\"group\":\"Toolchain\",\"requires\":[],\"installed\":true},{\"id\":\"examples\",\"name\":\"Examples\",\"description\":\"Example shaders\",\"group\":\"Extras\",\"requires\":[],\"installed\":false},{\"id\":\"lib-math\",\"name\":\"Math\",\"description\":\"Scalar math\",\"group\":\"Math\",\"requires\":[],\"installed\":true}]}}");
     HandleHelperMessage(1, 1, ref s, in catalogMsg, Buffer.Length(in catalogMsg),
                         ref releasesDoc, ref snapshotDoc, ref catalogDoc,
                         ref requestBuf, ref cmd, ref token, ref decoded);
-    if (s.CatalogState != MC.CatalogReady || s.CatalogSlot != 1) { return 11; }
-    if (!s.StatusLocked || !s.BannerShown) { return 12; }
-    if (NeatHas("\"id\":\"banner\",\"visible\":false")) { return 13; }
-    if (NeatHas("\"id\":\"status-text\",\"text\":\"Ready\"")) { return 14; }
-    if (!NeatHas("Could not read installed versions")) { return 15; }
+    if (s.CatalogState != MC.CatalogReady || s.CatalogSlot != 1) { return 18; }
+    if (!s.StatusLocked || !s.BannerShown) { return 19; }
+    if (!NeatLastStatusHas("Could not read installed versions")) { return 20; }
+    if (!NeatLastBannerVisible()) { return 21; }
+    if (NeatHas("\"id\":\"banner\",\"visible\":false")) { return 22; }
+    if (NeatLastStatusHas("Ready")) { return 23; }
     return 0;
 }
 
@@ -359,43 +455,65 @@ private i32 TestInvalidRefreshRecovery() {
                         ref releasesDoc, ref snapshotDoc, ref catalogDoc,
                         ref requestBuf, ref cmd, ref token, ref decoded);
     if (s.StatusLocked || s.BannerShown) { return 4; }
+    mut buffer progressStart = Str.ToBuffer("{\"event\":\"progress\",\"id\":2,\"operation\":\"refresh\",\"phase\":\"download\",\"done\":0,\"total\":1,\"message\":\"Fetching releases\"}");
+    HandleHelperMessage(1, 1, ref s, in progressStart, Buffer.Length(in progressStart),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    mut buffer progressDone = Str.ToBuffer("{\"event\":\"progress\",\"id\":2,\"operation\":\"refresh\",\"phase\":\"done\",\"done\":1,\"total\":1,\"message\":\"Releases updated\"}");
+    HandleHelperMessage(1, 1, ref s, in progressDone, Buffer.Length(in progressDone),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (!NeatLastStatusHas("Releases updated")) { return 5; }
     mut buffer refreshMsg = Str.ToBuffer("{\"id\":2,\"ok\":true,\"data\":{\"releases\":[{\"title\":\"No id\"}]}}");
     HandleHelperMessage(1, 1, ref s, in refreshMsg, Buffer.Length(in refreshMsg),
                         ref releasesDoc, ref snapshotDoc, ref catalogDoc,
                         ref requestBuf, ref cmd, ref token, ref decoded);
-    if (!s.StatusLocked || !s.BannerShown) { return 5; }
-    if (s.CatalogState != MC.CatalogLoading || !MC.HasPendingKind(s, MC.PendingCatalog)) { return 6; }
-    if (!NifeHas("\"command\":\"catalog\"") || !NifeHas("\"version\":\"0.8.1\"")) { return 7; }
-    if (!NeatHas("Releases response was invalid") || !NeatHas("Could not load releases")) { return 8; }
-    if (NeatHas("\"id\":\"banner\",\"visible\":false")) { return 9; }
-    if (NeatHas("\"id\":\"status-text\",\"text\":\"Ready\"")) { return 10; }
+    if (!s.StatusLocked || !s.BannerShown) { return 6; }
+    if (s.CatalogState != MC.CatalogLoading || !MC.HasPendingKind(s, MC.PendingCatalog)) { return 7; }
+    if (!NifeHas("\"command\":\"catalog\"") || !NifeHas("\"version\":\"0.8.1\"")) { return 8; }
+    if (!NeatHas("Releases response was invalid")) { return 9; }
+    if (!NeatLastStatusHas("Could not load releases")) { return 10; }
+    if (!NeatLastBannerVisible()) { return 11; }
+    if (NeatHas("\"id\":\"banner\",\"visible\":false")) { return 12; }
+    if (NeatLastStatusHas("Ready")) { return 13; }
     mut buffer catalogMsg = Str.ToBuffer("{\"id\":3,\"ok\":true,\"data\":{\"version\":\"0.8.1\",\"legacy\":false,\"components\":[{\"id\":\"compiler\",\"name\":\"Compiler\",\"description\":\"Nife compiler\",\"group\":\"Toolchain\",\"requires\":[],\"installed\":true},{\"id\":\"examples\",\"name\":\"Examples\",\"description\":\"Example shaders\",\"group\":\"Extras\",\"requires\":[],\"installed\":false},{\"id\":\"lib-math\",\"name\":\"Math\",\"description\":\"Scalar math\",\"group\":\"Math\",\"requires\":[],\"installed\":true}]}}");
     HandleHelperMessage(1, 1, ref s, in catalogMsg, Buffer.Length(in catalogMsg),
                         ref releasesDoc, ref snapshotDoc, ref catalogDoc,
                         ref requestBuf, ref cmd, ref token, ref decoded);
-    if (s.CatalogState != MC.CatalogReady || s.CatalogSlot != 1) { return 11; }
-    if (!s.StatusLocked || !s.BannerShown) { return 12; }
-    if (!NeatHas("Releases response was invalid") || !NeatHas("Could not load releases")) { return 13; }
-    if (NeatHas("\"id\":\"banner\",\"visible\":false")) { return 14; }
-    if (NeatHas("\"id\":\"status-text\",\"text\":\"Ready\"")) { return 15; }
-    if (MC.BeginPending(ref s, MC.PendingSnapshot, s.SelectedSlot, MC.ModeInstall) != 4) { return 16; }
-    if (MC.BeginPending(ref s, MC.PendingRefresh, s.SelectedSlot, 0) != 5) { return 17; }
+    if (s.CatalogState != MC.CatalogReady || s.CatalogSlot != 1) { return 14; }
+    if (!s.StatusLocked || !s.BannerShown) { return 15; }
+    if (!NeatLastStatusHas("Could not load releases")) { return 16; }
+    if (!NeatLastBannerVisible()) { return 17; }
+    if (NeatHas("\"id\":\"banner\",\"visible\":false")) { return 18; }
+    if (NeatLastStatusHas("Ready")) { return 19; }
+    if (MC.BeginPending(ref s, MC.PendingSnapshot, s.SelectedSlot, MC.ModeInstall) != 4) { return 20; }
+    if (MC.BeginPending(ref s, MC.PendingRefresh, s.SelectedSlot, 0) != 5) { return 21; }
     mut buffer retrySnapshot = Str.ToBuffer("{\"id\":4,\"ok\":true,\"data\":{\"root\":\"/home/test/.local/share/nife\",\"defaultVersion\":\"0.8.1\",\"installed\":[{\"id\":\"0.8.1\",\"baseVersion\":\"0.8.1\",\"channel\":\"stable\",\"components\":[\"compiler\",\"lib-math\"],\"isDefault\":true,\"meta\":{}}]}}");
     HandleHelperMessage(1, 1, ref s, in retrySnapshot, Buffer.Length(in retrySnapshot),
                         ref releasesDoc, ref snapshotDoc, ref catalogDoc,
                         ref requestBuf, ref cmd, ref token, ref decoded);
-    if (s.StatusLocked || s.BannerShown) { return 18; }
+    if (s.StatusLocked || s.BannerShown) { return 22; }
+    mut buffer retryProgressStart = Str.ToBuffer("{\"event\":\"progress\",\"id\":5,\"operation\":\"refresh\",\"phase\":\"download\",\"done\":0,\"total\":1,\"message\":\"Fetching releases\"}");
+    HandleHelperMessage(1, 1, ref s, in retryProgressStart, Buffer.Length(in retryProgressStart),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    mut buffer retryProgressDone = Str.ToBuffer("{\"event\":\"progress\",\"id\":5,\"operation\":\"refresh\",\"phase\":\"done\",\"done\":1,\"total\":1,\"message\":\"Releases updated\"}");
+    HandleHelperMessage(1, 1, ref s, in retryProgressDone, Buffer.Length(in retryProgressDone),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (!NeatLastStatusHas("Releases updated")) { return 23; }
     mut buffer retryRefresh = Str.ToBuffer("{\"id\":5,\"ok\":true,\"data\":{\"releases\":[{\"id\":\"nightly\",\"channel\":\"nightly\",\"title\":\"Nightly\",\"notes\":\"Nightly build\"},{\"id\":\"0.8.1\",\"channel\":\"stable\",\"title\":\"Nife 0.8.1\",\"notes\":\"\"}]}}");
     HandleHelperMessage(1, 1, ref s, in retryRefresh, Buffer.Length(in retryRefresh),
                         ref releasesDoc, ref snapshotDoc, ref catalogDoc,
                         ref requestBuf, ref cmd, ref token, ref decoded);
-    if (s.CatalogState != MC.CatalogLoading || !MC.HasPendingKind(s, MC.PendingCatalog)) { return 19; }
+    if (s.CatalogState != MC.CatalogLoading || !MC.HasPendingKind(s, MC.PendingCatalog)) { return 24; }
     mut buffer retryCatalog = Str.ToBuffer("{\"id\":6,\"ok\":true,\"data\":{\"version\":\"0.8.1\",\"legacy\":false,\"components\":[{\"id\":\"compiler\",\"name\":\"Compiler\",\"description\":\"Nife compiler\",\"group\":\"Toolchain\",\"requires\":[],\"installed\":true},{\"id\":\"examples\",\"name\":\"Examples\",\"description\":\"Example shaders\",\"group\":\"Extras\",\"requires\":[],\"installed\":false},{\"id\":\"lib-math\",\"name\":\"Math\",\"description\":\"Scalar math\",\"group\":\"Math\",\"requires\":[],\"installed\":true}]}}");
     HandleHelperMessage(1, 1, ref s, in retryCatalog, Buffer.Length(in retryCatalog),
                         ref releasesDoc, ref snapshotDoc, ref catalogDoc,
                         ref requestBuf, ref cmd, ref token, ref decoded);
-    if (s.CatalogState != MC.CatalogReady || s.StatusLocked || s.BannerShown) { return 20; }
-    if (!NeatHas("\"id\":\"status-text\",\"text\":\"Ready\"")) { return 21; }
+    if (s.CatalogState != MC.CatalogReady || s.StatusLocked || s.BannerShown) { return 25; }
+    if (!NeatLastStatusHas("Ready")) { return 26; }
+    if (NeatLastBannerVisible()) { return 27; }
     return 0;
 }
 
@@ -416,21 +534,30 @@ private i32 TestSuccessfulRefreshPair() {
     HandleHelperMessage(1, 1, ref s, in snapshotMsg, Buffer.Length(in snapshotMsg),
                         ref releasesDoc, ref snapshotDoc, ref catalogDoc,
                         ref requestBuf, ref cmd, ref token, ref decoded);
+    mut buffer progressStart = Str.ToBuffer("{\"event\":\"progress\",\"id\":2,\"operation\":\"refresh\",\"phase\":\"download\",\"done\":0,\"total\":1,\"message\":\"Fetching releases\"}");
+    HandleHelperMessage(1, 1, ref s, in progressStart, Buffer.Length(in progressStart),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    mut buffer progressDone = Str.ToBuffer("{\"event\":\"progress\",\"id\":2,\"operation\":\"refresh\",\"phase\":\"done\",\"done\":1,\"total\":1,\"message\":\"Releases updated\"}");
+    HandleHelperMessage(1, 1, ref s, in progressDone, Buffer.Length(in progressDone),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (!NeatLastStatusHas("Releases updated")) { return 4; }
     mut buffer refreshMsg = Str.ToBuffer("{\"id\":2,\"ok\":true,\"data\":{\"releases\":[{\"id\":\"nightly\",\"channel\":\"nightly\",\"title\":\"Nightly\",\"notes\":\"Nightly build\"},{\"id\":\"0.8.1\",\"channel\":\"stable\",\"title\":\"Nife 0.8.1\",\"notes\":\"\"}]}}");
     HandleHelperMessage(1, 1, ref s, in refreshMsg, Buffer.Length(in refreshMsg),
                         ref releasesDoc, ref snapshotDoc, ref catalogDoc,
                         ref requestBuf, ref cmd, ref token, ref decoded);
-    if (s.CatalogState != MC.CatalogLoading || !MC.HasPendingKind(s, MC.PendingCatalog)) { return 4; }
-    if (!NifeHas("\"command\":\"catalog\"") || !NifeHas("\"version\":\"0.8.1\"")) { return 5; }
-    if (NeatHas("\"id\":\"status-text\",\"text\":\"Ready\"")) { return 6; }
+    if (s.CatalogState != MC.CatalogLoading || !MC.HasPendingKind(s, MC.PendingCatalog)) { return 5; }
+    if (!NifeHas("\"command\":\"catalog\"") || !NifeHas("\"version\":\"0.8.1\"")) { return 6; }
+    if (NeatLastStatusHas("Ready")) { return 7; }
     mut buffer catalogMsg = Str.ToBuffer("{\"id\":3,\"ok\":true,\"data\":{\"version\":\"0.8.1\",\"legacy\":false,\"components\":[{\"id\":\"compiler\",\"name\":\"Compiler\",\"description\":\"Nife compiler\",\"group\":\"Toolchain\",\"requires\":[],\"installed\":true},{\"id\":\"examples\",\"name\":\"Examples\",\"description\":\"Example shaders\",\"group\":\"Extras\",\"requires\":[],\"installed\":false},{\"id\":\"lib-math\",\"name\":\"Math\",\"description\":\"Scalar math\",\"group\":\"Math\",\"requires\":[],\"installed\":true}]}}");
     HandleHelperMessage(1, 1, ref s, in catalogMsg, Buffer.Length(in catalogMsg),
                         ref releasesDoc, ref snapshotDoc, ref catalogDoc,
                         ref requestBuf, ref cmd, ref token, ref decoded);
-    if (s.CatalogState != MC.CatalogReady || s.CatalogSlot != 1) { return 7; }
-    if (s.StatusLocked || s.BannerShown) { return 8; }
-    if (!NeatHas("\"id\":\"status-text\",\"text\":\"Ready\"")) { return 9; }
-    if (NeatHas("\"id\":\"banner\",\"visible\":true")) { return 10; }
+    if (s.CatalogState != MC.CatalogReady || s.CatalogSlot != 1) { return 8; }
+    if (s.StatusLocked || s.BannerShown) { return 9; }
+    if (!NeatLastStatusHas("Ready")) { return 10; }
+    if (NeatLastBannerVisible()) { return 11; }
     return 0;
 }
 
@@ -460,17 +587,18 @@ private i32 TestOperationStatusAcrossCatalog() {
     if (s.BannerShown || !s.StatusLocked) { return 5; }
     if (s.CatalogState != MC.CatalogLoading || !MC.HasPendingKind(s, MC.PendingCatalog)) { return 6; }
     if (!NeatHas("\"id\":\"banner\",\"visible\":false")) { return 7; }
-    if (!NeatHas("Installed Nife 0.8.1")) { return 8; }
-    if (NeatHas("\"id\":\"status-text\",\"text\":\"Ready\"")) { return 9; }
-    if (NeatHas("\"id\":\"status-text\",\"text\":\"Loading components...\"")) { return 10; }
+    if (!NeatLastStatusHas("Installed Nife 0.8.1")) { return 8; }
+    if (NeatLastStatusHas("Ready")) { return 9; }
+    if (NeatLastStatusHas("Loading components...")) { return 10; }
     mut buffer catalogMsg = Str.ToBuffer("{\"id\":3,\"ok\":true,\"data\":{\"version\":\"0.8.1\",\"legacy\":false,\"components\":[{\"id\":\"compiler\",\"name\":\"Compiler\",\"description\":\"Nife compiler\",\"group\":\"Toolchain\",\"requires\":[],\"installed\":true},{\"id\":\"examples\",\"name\":\"Examples\",\"description\":\"Example shaders\",\"group\":\"Extras\",\"requires\":[],\"installed\":false},{\"id\":\"lib-math\",\"name\":\"Math\",\"description\":\"Scalar math\",\"group\":\"Math\",\"requires\":[],\"installed\":true}]}}");
     HandleHelperMessage(1, 1, ref s, in catalogMsg, Buffer.Length(in catalogMsg),
                         ref releasesDoc, ref snapshotDoc, ref catalogDoc,
                         ref requestBuf, ref cmd, ref token, ref decoded);
     if (s.CatalogState != MC.CatalogReady || s.CatalogSlot != 1) { return 11; }
     if (s.BannerShown || !s.StatusLocked) { return 12; }
-    if (!NeatHas("Installed Nife 0.8.1")) { return 13; }
-    if (NeatHas("\"id\":\"status-text\",\"text\":\"Ready\"")) { return 14; }
+    if (!NeatLastStatusHas("Installed Nife 0.8.1")) { return 13; }
+    if (NeatLastStatusHas("Ready")) { return 14; }
+    if (NeatLastBannerVisible()) { return 15; }
     return 0;
 }
 
@@ -489,6 +617,8 @@ public i32 Main() {
     if (rc != 0) { Console.WriteLine("host-probe: catalog version mismatch failed"); return 100 + rc; }
     rc = TestInvalidCatalog();
     if (rc != 0) { Console.WriteLine("host-probe: invalid catalog recovery failed"); return 120 + rc; }
+    rc = TestOversizedCatalog();
+    if (rc != 0) { Console.WriteLine("host-probe: oversized catalog recovery failed"); return 240 + rc; }
     rc = SnapshotFailureRefreshCase("{\"id\":1,\"ok\":false,\"error\":\"snapshot failed\"}", "Couldn't read installed versions");
     if (rc != 0) { Console.WriteLine("host-probe: snapshot failure refresh pairing failed"); return 140 + rc; }
     rc = SnapshotFailureRefreshCase("{\"id\":1,\"ok\":true,\"data\":{\"root\":\"/tmp/other\",\"defaultVersion\":\"\",\"installed\":[{\"name\":\"missing id\"}]}}", "Installed versions response was invalid");

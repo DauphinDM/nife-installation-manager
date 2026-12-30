@@ -53,3 +53,13 @@ reload after an operation.
   responses in either order because success paths no longer clear a lock.
 - Catalog recovery restores component gating only; it does not resolve a refresh
   error.
+
+## Follow-up review fixes
+
+- Progress events no longer clear `StatusLocked` or overwrite status text while
+  locked; normal operation/refresh progress still updates status while unlocked.
+- Catalog invalid, oversized, and apply-failed branches set status
+  `Could not load components` alongside the error banner and lock.
+- Host probe now injects real refresh progress frames before paired refresh
+  responses, asserts the latest status-text command rather than cumulative
+  presence, and covers oversized catalog failure.

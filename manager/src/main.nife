@@ -843,8 +843,8 @@ private void FinishIdleStatus(u64 host, in MC.State s, ref buffer cmd, ref buffe
 
 private void HandleProgress(u64 host, ref MC.State s, in buffer msg, i32 msgLength, ref buffer cmd) {
     mut MC.Span message = MC.EmptySpan();
-    if (MC.FieldIn(in msg, 0, msgLength, "message", ref message) && MC.SpanIsString(in msg, message) &&
-        !MC.SpanStringEmpty(in msg, message)) {
+    if (!s.StatusLocked && MC.FieldIn(in msg, 0, msgLength, "message", ref message) &&
+        MC.SpanIsString(in msg, message) && !MC.SpanStringEmpty(in msg, message)) {
         SendUpdateRaw(host, "status-text", in msg, message, ref cmd);
     }
     mut MC.Span doneSpan = MC.EmptySpan();
@@ -862,7 +862,6 @@ private void HandleProgress(u64 host, ref MC.State s, in buffer msg, i32 msgLeng
         }
     }
     SendProgress(host, percent, ref cmd);
-    s.StatusLocked = false;
 }
 
 private str FailurePrefix(i32 kind) {
@@ -1017,6 +1016,7 @@ private void HandleHelperMessage(u64 host, u64 helper, ref MC.State s, in buffer
             MC.ResetCatalog(ref s);
             s.CatalogState = MC.CatalogError;
             ShowBannerStatic(host, ref s, "Components response was invalid", ref cmd, ref token);
+            SetStatusStatic(host, "Could not load components", ref cmd, ref token);
             s.StatusLocked = true;
             RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
             return;
@@ -1025,6 +1025,7 @@ private void HandleHelperMessage(u64 host, u64 helper, ref MC.State s, in buffer
             MC.ResetCatalog(ref s);
             s.CatalogState = MC.CatalogError;
             ShowBannerStatic(host, ref s, "Catalog response was too large", ref cmd, ref token);
+            SetStatusStatic(host, "Could not load components", ref cmd, ref token);
             s.StatusLocked = true;
             RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
             return;
@@ -1034,6 +1035,7 @@ private void HandleHelperMessage(u64 host, u64 helper, ref MC.State s, in buffer
             MC.ResetCatalog(ref s);
             s.CatalogState = MC.CatalogError;
             ShowBannerStatic(host, ref s, "Components response was invalid", ref cmd, ref token);
+            SetStatusStatic(host, "Could not load components", ref cmd, ref token);
             s.StatusLocked = true;
             RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
             return;
