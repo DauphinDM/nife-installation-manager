@@ -104,8 +104,9 @@ State/gating rules:
   entries require string `id` and a catalog `version` matching the selected
   release id.
 - Component `update` commands always include `detail`: catalog entries with a
-  missing or non-string `description` send `detail` as an empty string, so
-  reused component rows clear stale descriptions.
+  missing `description` send `detail` as an empty string, so reused component
+  rows clear stale descriptions. A non-string `description` is rejected as an
+  invalid catalog response.
 - Catalog loading waits while a refresh is pending, ignores a catalog response
   for a different selected slot, and reloads the catalog after a failed or
   malformed/oversized refresh response so component gating recovers.
