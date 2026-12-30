@@ -2178,13 +2178,21 @@ struct Transaction {
         const auto marker = join_path(root, L".default");
         if (reparse(bin) || reparse(exe) || reparse(marker) || path_is_dir(exe) || path_is_dir(marker))
             return fail(error, L"Unsafe default compiler destination.");
-        if (id.empty()) return replace(exe) && replace(marker);
+        const bool marker_is_file = path_is_file(marker);
+        std::wstring marker_text;
+        const bool blank_marker =
+            marker_is_file && read_text_file(marker, marker_text) && trim_ws(marker_text).empty();
+        if (id.empty()) {
+            if (blank_marker && path_exists(exe))
+                return fail(error, L"Refusing to overwrite an unmanaged compiler: " + exe);
+            return replace(exe) && replace(marker);
+        }
         const auto version = join_path(root, id);
         const auto src = join_path(version, L"bin\\nifec.exe");
         const auto copy = join_path(temp, L"compiler");
         const auto text = join_path(temp, L"default");
-        if (path_exists(exe) && !path_is_file(marker)) {
-            if (path_exists(marker))
+        if (path_exists(exe) && (!marker_is_file || blank_marker)) {
+            if (path_exists(marker) && !blank_marker)
                 return fail(error, L"Refusing to overwrite an unmanaged compiler: " + exe);
             if (!managed(version) || !path_is_file(join_path(version, L".installed\\compiler")) ||
                 reparse(join_path(version, L"bin")) || reparse(src) || !path_is_file(src))

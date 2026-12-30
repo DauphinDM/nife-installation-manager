@@ -283,6 +283,72 @@ def heal_checks(cli, drive, run):
         assert_healed(cli, root, missing_root, stable, baseline)
 
 
+def empty_marker_checks(cli, drive):
+    for label, blank in (("Empty", b""), ("Whitespace", b" \t\r\n")):
+        name = "Nife Blank Marker " + label
+        root_path = drive / name
+        root = "C:\\" + name
+        commands = (("--default", root, "1.0.0"),
+                    ("--repair", root, "1.0.0"),
+                    ("--install", root, "1.0.0", "compiler"))
+        stable = root_path / "1.0.0"
+        marker = root_path / ".default"
+        compiler = root_path / "bin/nifec.exe"
+        cli("--install", root, "1.0.0", "compiler")
+        assert_compiler_installed(stable)
+        baseline = tree_files(stable)
+
+        marker.write_bytes(blank)
+        compiler.write_bytes(b"foreign-compiler")
+        tree = tree_snapshot(stable)
+        compiler_stat = compiler.stat()
+        marker_stat = marker.stat()
+        status = cli("--status", root)
+        assert "1.0.0" in status and "1.0.0 (default)" not in status
+        for args in commands:
+            cli(*args, expected=1,
+                stderr_contains="Refusing to overwrite an unmanaged compiler")
+            assert compiler.read_bytes() == b"foreign-compiler"
+            current = compiler.stat()
+            assert current.st_ino == compiler_stat.st_ino
+            assert current.st_mtime_ns == compiler_stat.st_mtime_ns
+            assert marker.read_bytes() == blank
+            current_marker = marker.stat()
+            assert current_marker.st_ino == marker_stat.st_ino
+            assert current_marker.st_mtime_ns == marker_stat.st_mtime_ns
+            assert tree_snapshot(stable) == tree
+            assert_compiler_installed(stable)
+            assert cli("--status", root) == status
+            assert_no_staging(root_path)
+
+        compiler.write_bytes(b"compiler-stable")
+        for args in commands:
+            marker.write_bytes(blank)
+            before = compiler.stat()
+            cli(*args)
+            assert marker.read_bytes() == b"1.0.0\n"
+            assert compiler.read_bytes() == b"compiler-stable"
+            current = compiler.stat()
+            assert current.st_ino == before.st_ino
+            assert current.st_mtime_ns == before.st_mtime_ns
+            assert_compiler_installed(stable)
+            assert tree_files(stable) == baseline
+            assert "1.0.0 (default)" in cli("--status", root)
+            assert_no_staging(root_path)
+
+        for args in commands:
+            marker.write_bytes(blank)
+            if compiler.exists():
+                compiler.unlink()
+            cli(*args)
+            assert marker.read_bytes() == b"1.0.0\n"
+            assert compiler.read_bytes() == b"compiler-stable"
+            assert_compiler_installed(stable)
+            assert tree_files(stable) == baseline
+            assert "1.0.0 (default)" in cli("--status", root)
+            assert_no_staging(root_path)
+
+
 def lifecycle(cli, drive, cli_root=ROOT):
     root = drive / "Nife Test"
     stable = root / "1.0.0"
@@ -636,6 +702,7 @@ def main():
                 lifecycle(cli, drive)
                 uninstall_checks(cli, drive, run)
                 heal_checks(cli, drive, run)
+                empty_marker_checks(cli, drive)
                 worker_checks(run, manager, drive)
                 for machine in (False, True):
                     setup_checks(run, setup, manager, drive, machine)
