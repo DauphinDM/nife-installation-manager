@@ -1498,6 +1498,57 @@ private i32 TestReleaseOverflowRefresh() {
     return 0;
 }
 
+private i32 SetDefaultVisibilityCase(str snapshotText, str releasesText, bool hasCompiler, bool isDefault,
+                                     bool expectVisible, bool expectDisabled) {
+    mut MC.State s = MC.NewState();
+    s.HelperReady = true;
+    mut buffer releasesDoc = Buffer.New(65536);
+    mut buffer snapshotDoc = Buffer.New(65536);
+    mut buffer catalogDoc = Buffer.New(65536);
+    mut buffer requestBuf = Buffer.New(8192);
+    mut buffer cmd = Buffer.New(16384);
+    mut buffer token = Buffer.New(16384);
+    mut buffer decoded = Buffer.New(16384);
+    if (MC.BeginPending(ref s, MC.PendingSnapshot, s.SelectedSlot, MC.ModeInstall) != 1) { return 1; }
+    if (MC.BeginPending(ref s, MC.PendingRefresh, s.SelectedSlot, 0) != 2) { return 2; }
+    ResetProbes();
+    mut buffer snapshotMsg = Str.ToBuffer(snapshotText);
+    HandleHelperMessage(1, 1, ref s, in snapshotMsg, Buffer.Length(in snapshotMsg),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    mut buffer refreshMsg = Str.ToBuffer(releasesText);
+    HandleHelperMessage(1, 1, ref s, in refreshMsg, Buffer.Length(in refreshMsg),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    CompletePendingCatalog(ref s, "0.8.1", ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                           ref requestBuf, ref cmd, ref token, ref decoded);
+    if (!MC.HasSelected(s) || s.CatalogState != MC.CatalogReady) { return 3; }
+    if (!s.Releases[s.SelectedSlot].Installed || s.Releases[s.SelectedSlot].HasCompiler != hasCompiler ||
+        s.Releases[s.SelectedSlot].IsDefault != isDefault) { return 4; }
+    if (MC.CanSetDefault(s) != expectVisible) { return 5; }
+    if (!NeatLastCommandHas("\"neat\":\"visible\",\"id\":\"set-default\"",
+                            expectVisible ? "\"visible\":true" : "\"visible\":false")) { return 6; }
+    if (!NeatLastCommandHas("\"neat\":\"value\",\"id\":\"set-default\"",
+                            expectDisabled ? "\"disabled\":true" : "\"disabled\":false")) { return 7; }
+    if (!NeatLastCommandHas("\"neat\":\"visible\",\"id\":\"repair\"", "\"visible\":true")) { return 8; }
+    if (!NeatLastCommandHas("\"neat\":\"visible\",\"id\":\"uninstall\"", "\"visible\":true")) { return 9; }
+    return 0;
+}
+
+private i32 TestSetDefaultVisibility() {
+    str releases = "{\"id\":2,\"ok\":true,\"data\":{\"releases\":[{\"id\":\"0.8.1\",\"channel\":\"stable\",\"title\":\"Nife 0.8.1\",\"notes\":\"\"}]}}";
+    str libMathSnapshot = "{\"id\":1,\"ok\":true,\"data\":{\"root\":\"/home/test/.local/share/nife\",\"defaultVersion\":\"\",\"installed\":[{\"id\":\"0.8.1\",\"baseVersion\":\"0.8.1\",\"channel\":\"stable\",\"components\":[\"lib-math\"],\"isDefault\":false,\"meta\":{}}]}}";
+    mut i32 rc = SetDefaultVisibilityCase(libMathSnapshot, releases, false, false, false, true);
+    if (rc != 0) { return rc; }
+    str compilerSnapshot = "{\"id\":1,\"ok\":true,\"data\":{\"root\":\"/home/test/.local/share/nife\",\"defaultVersion\":\"\",\"installed\":[{\"id\":\"0.8.1\",\"baseVersion\":\"0.8.1\",\"channel\":\"stable\",\"components\":[\"lib-math\",\"compiler\"],\"isDefault\":false,\"meta\":{}}]}}";
+    rc = SetDefaultVisibilityCase(compilerSnapshot, releases, true, false, true, false);
+    if (rc != 0) { return 20 + rc; }
+    str defaultSnapshot = "{\"id\":1,\"ok\":true,\"data\":{\"root\":\"/home/test/.local/share/nife\",\"defaultVersion\":\"0.8.1\",\"installed\":[{\"id\":\"0.8.1\",\"baseVersion\":\"0.8.1\",\"channel\":\"stable\",\"components\":[\"compiler\"],\"isDefault\":true,\"meta\":{}}]}}";
+    rc = SetDefaultVisibilityCase(defaultSnapshot, releases, true, true, false, true);
+    if (rc != 0) { return 40 + rc; }
+    return 0;
+}
+
 public i32 Main() {
     mut i32 rc = TestRefreshSelection();
     if (rc != 0) { Console.WriteLine("host-probe: refresh selection failed"); return rc; }
@@ -1553,6 +1604,8 @@ public i32 Main() {
     if (rc != 0) { Console.WriteLine("host-probe: release overflow initial failed"); return 640 + rc; }
     rc = TestReleaseOverflowRefresh();
     if (rc != 0) { Console.WriteLine("host-probe: release overflow refresh failed"); return 680 + rc; }
+    rc = TestSetDefaultVisibility();
+    if (rc != 0) { Console.WriteLine("host-probe: set-default visibility failed"); return 760 + rc; }
     Console.WriteLine("manager-host-probe: ok");
     return 0;
 }

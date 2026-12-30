@@ -74,7 +74,7 @@ theme="dark" name="nife-installation-manager">`.
 | `install` | `install` | Primary button; label `Install`/`Apply changes`; sends `install` with selected component ids. |
 | `repair` | `repair` | Sends `repair` for the selected installed release. |
 | `uninstall` | `uninstall` | Two-click confirmation (`Click again to uninstall`, resets after ~4 s or another action); sends `uninstall`. |
-| `set-default` | `set-default` | Sends `set_default` when the installed release has the compiler. |
+| `set-default` | `set-default` | Sends `set_default` when the installed release has the compiler; hidden for installed releases without the compiler or the current default. |
 | `open-folder` | `open-folder` | Sends `open_folder` for the install root. |
 | `banner-dismiss` | `dismiss-banner` | Hides the error banner. |
 
@@ -138,8 +138,9 @@ State/gating rules:
 - `install` requires a ready catalog and at least one selected component; its
   label is `Apply changes` when the selected release is installed.
 - `repair`, `uninstall`, and `set-default` are hidden unless the selected release
-  is installed; `set-default` is also hidden for the current default. `progress`
-  is shown only while an operation runs.
+  is installed; `set-default` is also hidden for the current default and for
+  installed releases without the compiler. `progress` is shown only while an
+  operation runs.
 - Two-click uninstall confirmation resets after ~4 seconds or on another valid
   action: refresh, release selection (including the already-selected card),
   select-all, component toggle, component filter input, install, repair,

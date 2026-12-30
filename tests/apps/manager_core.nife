@@ -356,6 +356,29 @@ private i32 TestReleaseOverflow() {
     return 0;
 }
 
+private i32 TestSetDefaultCompilerVisibility() {
+    buffer releases = Str.ToBuffer("{\"id\":20,\"ok\":true,\"data\":{\"releases\":[{\"id\":\"0.8.1\",\"channel\":\"stable\",\"title\":\"Nife 0.8.1\",\"notes\":\"\"}]}}");
+    buffer libSnapshot = Str.ToBuffer("{\"id\":21,\"ok\":true,\"data\":{\"root\":\"/tmp/nife\",\"defaultVersion\":\"\",\"installed\":[{\"id\":\"0.8.1\",\"baseVersion\":\"0.8.1\",\"channel\":\"stable\",\"components\":[\"lib-math\"],\"isDefault\":false,\"meta\":{}}]}}");
+    mut MC.State s = MC.NewState();
+    s.HelperReady = true;
+    s.SnapshotLen = Buffer.Length(in libSnapshot);
+    s.ReleasesLen = Buffer.Length(in releases);
+    if (!MC.ApplySnapshot(ref s, in libSnapshot, in releases)) { return 1; }
+    if (!MC.ApplyReleases(ref s, in releases, in libSnapshot)) { return 2; }
+    if (!MC.HasSelected(s) || s.SelectedSlot != 0) { return 3; }
+    if (!s.Releases[0].Installed || s.Releases[0].IsDefault || s.Releases[0].HasCompiler) { return 4; }
+    if (MC.CanSetDefault(s)) { return 5; }
+    if (!MC.CanRepair(s) || !MC.CanUninstall(s)) { return 6; }
+
+    buffer compilerSnapshot = Str.ToBuffer("{\"id\":22,\"ok\":true,\"data\":{\"root\":\"/tmp/nife\",\"defaultVersion\":\"\",\"installed\":[{\"id\":\"0.8.1\",\"baseVersion\":\"0.8.1\",\"channel\":\"stable\",\"components\":[\"lib-math\",\"compiler\"],\"isDefault\":false,\"meta\":{}}]}}");
+    s.SnapshotLen = Buffer.Length(in compilerSnapshot);
+    if (!MC.ApplySnapshot(ref s, in compilerSnapshot, in releases)) { return 7; }
+    if (!MC.ApplyReleases(ref s, in releases, in compilerSnapshot)) { return 8; }
+    if (!s.Releases[0].Installed || s.Releases[0].IsDefault || !s.Releases[0].HasCompiler) { return 9; }
+    if (!MC.CanSetDefault(s)) { return 10; }
+    return 0;
+}
+
 public i32 Main() {
     buffer snapshotText = Str.ToBuffer("{\"id\":2,\"ok\":true,\"data\":{\"root\":\"/home/test/.local/share/nife\",\"defaultVersion\":\"0.8.1\",\"installed\":[{\"id\":\"0.8.1\",\"baseVersion\":\"0.8.1\",\"channel\":\"stable\",\"components\":[\"compiler\",\"lib-math\"],\"isDefault\":true,\"meta\":{}}]}}");
     buffer releasesText = Str.ToBuffer("{\"id\":10,\"ok\":true,\"data\":{\"releases\":[{\"id\":\"nightly\",\"tag\":\"nightly\",\"version\":\"0.8.1\",\"baseVersion\":\"0.8.1\",\"channel\":\"nightly\",\"prerelease\":true,\"title\":\"Nightly\",\"notes\":\"Nightly build\\nline two\",\"publishedAt\":\"2026-01-02T00:00:00Z\",\"assetName\":\"nife-0.8.1-linux-x64.tar.gz\",\"assetSize\":123,\"digest\":\"sha256:abc\",\"commit\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"id\":\"0.8.1\",\"tag\":\"v0.8.1\",\"version\":\"0.8.1\",\"baseVersion\":\"0.8.1\",\"channel\":\"stable\",\"prerelease\":false,\"title\":\"Nife 0.8.1\",\"notes\":\"\",\"publishedAt\":\"2026-01-01T00:00:00Z\",\"assetName\":\"nife-0.8.1-linux-x64.tar.gz\",\"assetSize\":123,\"digest\":\"sha256:abc\",\"commit\":\"\"}]}}");
@@ -807,6 +830,8 @@ public i32 Main() {
 
     mut i32 overflowRc = TestReleaseOverflow();
     if (overflowRc != 0) { return 300 + overflowRc; }
+    mut i32 setDefaultRc = TestSetDefaultCompilerVisibility();
+    if (setDefaultRc != 0) { return 400 + setDefaultRc; }
 
     Console.WriteLine("manager-core: ok");
     return 0;

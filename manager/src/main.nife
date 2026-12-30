@@ -706,7 +706,8 @@ private void RenderActions(u64 host, in MC.State s, ref buffer cmd, ref buffer t
     bool installed = MC.HasSelected(s) && s.Releases[s.SelectedSlot].Installed;
     SendSingleVisibility(host, "uninstall", installed, ref cmd);
     SendSingleVisibility(host, "repair", installed, ref cmd);
-    SendSingleVisibility(host, "set-default", installed && !s.Releases[s.SelectedSlot].IsDefault, ref cmd);
+    SendSingleVisibility(host, "set-default",
+                         installed && s.Releases[s.SelectedSlot].HasCompiler && !s.Releases[s.SelectedSlot].IsDefault, ref cmd);
     SendSingleVisibility(host, "progress", op != MC.PendingNone, ref cmd);
     SendUninstallArmed(host, s.UninstallArmed, ref cmd);
     if (MC.AllComponentsSelected(s)) {
