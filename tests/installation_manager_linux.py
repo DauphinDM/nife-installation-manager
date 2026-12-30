@@ -288,6 +288,7 @@ def exercise_defaults(lib, home):
             assert not (conflict_root / ".default").exists()
             assert foreign.read_bytes() == b"foreign"
             assert not user_bin.exists() and not user_bin.is_symlink()
+            assert not list(conflict_root.glob(".nife-*"))
         finally:
             manager.destroy(manager.handle)
 
@@ -405,6 +406,9 @@ def exercise_defaults(lib, home):
                             for path in stable.rglob("*") if path.is_file()}
             assert before_files["bin/nifec"] == STABLE.encode()
             assert (stable / ".installed/compiler").is_file()
+            before_tree_inodes = {str(path.relative_to(stable)): path.lstat().st_ino
+                                  for path in stable.rglob("*")}
+            before_stable_inode = stable.lstat().st_ino
             assert user_bin.is_symlink()
             user_target = os.readlink(user_bin)
             default.unlink()
@@ -423,6 +427,10 @@ def exercise_defaults(lib, home):
             assert {str(path.relative_to(stable)): path.read_bytes()
                     for path in stable.rglob("*") if path.is_file()} == before_files
             assert compiler.read_bytes() == STABLE.encode()
+            assert {str(path.relative_to(stable)): path.lstat().st_ino
+                    for path in stable.rglob("*")} == before_tree_inodes
+            assert stable.lstat().st_ino == before_stable_inode
+            assert not list(heal_root.glob(".nife-*"))
             assert not default.is_symlink() and default.read_bytes() == b"foreign"
             assert user_bin.is_symlink() and os.readlink(user_bin) == user_target
             default.unlink()
