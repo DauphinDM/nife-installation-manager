@@ -335,6 +335,117 @@ def lifecycle(cli, drive, cli_root=ROOT):
     assert not (root / "bin/nifec.exe").exists()
 
 
+def uninstall_checks(cli, drive):
+    heal_path = drive / "Nife Uninstall Heal"
+    heal_root = r"C:\Nife Uninstall Heal"
+    stable = heal_path / "1.0.0"
+    marker = heal_path / ".default"
+    compiler = heal_path / "bin/nifec.exe"
+    cli("--install", heal_root, "1.0.0", "compiler")
+    assert marker.read_text().strip() == "1.0.0"
+    assert compiler.read_bytes() == b"compiler-stable"
+    assert_compiler_installed(stable)
+    marker.unlink()
+    cli("--uninstall", heal_root, "1.0.0")
+    assert not stable.exists() and not marker.exists() and not compiler.exists()
+    assert_no_staging(heal_path)
+    cli("--install", heal_root, "nightly", "compiler")
+    nightly = heal_path / "nightly"
+    assert marker.read_text().strip() == "nightly"
+    assert compiler.read_bytes() == b"compiler-nightly"
+    assert (nightly / ".installed/compiler").is_file()
+    assert (nightly / "bin/nifec.exe").read_bytes() == b"compiler-nightly"
+    assert "nightly (default)" in cli("--status", heal_root)
+    assert_no_staging(heal_path)
+    cli("--uninstall", heal_root, "nightly")
+    assert not nightly.exists() and not marker.exists() and not compiler.exists()
+
+    other_path = drive / "Nife Uninstall Other"
+    other_root = r"C:\Nife Uninstall Other"
+    stable = other_path / "1.0.0"
+    nightly = other_path / "nightly"
+    marker = other_path / ".default"
+    compiler = other_path / "bin/nifec.exe"
+    cli("--install", other_root, "1.0.0", "compiler")
+    cli("--install", other_root, "nightly", "compiler")
+    cli("--default", other_root, "nightly")
+    cli("--uninstall", other_root, "1.0.0")
+    assert not stable.exists() and nightly.is_dir()
+    assert marker.read_text().strip() == "nightly"
+    assert compiler.read_bytes() == b"compiler-nightly"
+    assert "nightly (default)" in cli("--status", other_root)
+    cli("--install", other_root, "1.0.0", "compiler")
+    marker.unlink()
+    cli("--uninstall", other_root, "1.0.0")
+    assert not stable.exists() and nightly.is_dir()
+    assert not marker.exists()
+    assert compiler.read_bytes() == b"compiler-nightly"
+    assert_no_staging(other_path)
+
+    foreign_path = drive / "Nife Uninstall Foreign"
+    foreign_root = r"C:\Nife Uninstall Foreign"
+    stable = foreign_path / "1.0.0"
+    marker = foreign_path / ".default"
+    compiler = foreign_path / "bin/nifec.exe"
+    cli("--install", foreign_root, "1.0.0", "compiler")
+    marker.unlink()
+    foreign = b"foreign-compile"
+    assert len(foreign) == len(b"compiler-stable")
+    compiler.write_bytes(foreign)
+    before = compiler.stat()
+    cli("--uninstall", foreign_root, "1.0.0")
+    assert not stable.exists() and not marker.exists()
+    assert compiler.read_bytes() == foreign
+    current = compiler.stat()
+    assert current.st_ino == before.st_ino
+    assert current.st_mtime_ns == before.st_mtime_ns
+    assert_no_staging(foreign_path)
+
+    rollback_path = drive / "Nife Uninstall Rollback"
+    rollback_root = r"C:\Nife Uninstall Rollback"
+    stable = rollback_path / "1.0.0"
+    marker = rollback_path / ".default"
+    compiler = rollback_path / "bin/nifec.exe"
+    cli("--install", rollback_root, "1.0.0", "compiler")
+    baseline = tree_files(stable)
+    compiler.unlink()
+    compiler.mkdir()
+    cli("--uninstall", rollback_root, "1.0.0", expected=1,
+        stderr_contains="Unsafe default compiler destination")
+    assert compiler.is_dir()
+    assert marker.read_text().strip() == "1.0.0"
+    assert tree_files(stable) == baseline
+    assert "1.0.0 (default)" in cli("--status", rollback_root)
+    assert_no_staging(rollback_path)
+
+    removal_path = drive / "Nife Uninstall Remove Rollback"
+    removal_root = r"C:\Nife Uninstall Remove Rollback"
+    stable = removal_path / "1.0.0"
+    marker = removal_path / ".default"
+    compiler = removal_path / "bin/nifec.exe"
+    cli("--install", removal_root, "1.0.0", "compiler")
+    marker.unlink()
+    baseline = tree_files(stable)
+    before = compiler.stat()
+    if os.geteuid() != 0:
+        mode = compiler.parent.stat().st_mode
+        compiler.parent.chmod(0o555)
+        try:
+            cli("--uninstall", removal_root, "1.0.0", expected=1,
+                stderr_contains="Cannot move")
+        finally:
+            compiler.parent.chmod(mode)
+        assert tree_files(stable) == baseline
+        assert not marker.exists()
+        assert compiler.read_bytes() == b"compiler-stable"
+        current = compiler.stat()
+        assert current.st_ino == before.st_ino
+        assert current.st_mtime_ns == before.st_mtime_ns
+        assert_no_staging(removal_path)
+        cli("--uninstall", removal_root, "1.0.0")
+        assert not stable.exists() and not compiler.exists()
+
+
 def worker_checks(run, manager, drive):
     tmp = drive / "probe"
     tmp.mkdir()
@@ -446,6 +557,7 @@ def main():
                 run("wineboot", "-i")
                 cli = partial(run, manager)
                 lifecycle(cli, drive)
+                uninstall_checks(cli, drive)
                 heal_checks(cli, drive, run)
                 worker_checks(run, manager, drive)
                 for machine in (False, True):

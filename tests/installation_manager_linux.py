@@ -466,6 +466,134 @@ def exercise_defaults(lib, home):
                 os.environ[key] = value
 
 
+def exercise_uninstall_marker_loss(lib, home):
+    extra_home = home.parent / "uninstall-home"
+    extra_home.mkdir()
+    saved = {key: os.environ.get(key) for key in ("HOME", "XDG_DATA_HOME")}
+    os.environ.update(HOME=str(extra_home), XDG_DATA_HOME=str(extra_home / "data"))
+    user_bin = extra_home / ".local/bin/nifec"
+    try:
+        heal_root = extra_home / "data/uninstall-heal"
+        manager = Manager(lib, root=heal_root)
+        try:
+            request = manager.request
+            stable = heal_root / STABLE
+            compiler = stable / "bin/nifec"
+            default = heal_root / "bin/nifec"
+            snapshot = request("install", STABLE, components=["compiler"])
+            assert snapshot["defaultVersion"] == STABLE
+            assert default.is_symlink() and default.samefile(compiler)
+            assert user_bin.is_symlink() and user_bin.samefile(compiler)
+            (heal_root / ".default").unlink()
+            snapshot = request("uninstall", STABLE)
+            assert snapshot["defaultVersion"] == "" and not snapshot["installed"]
+            assert not (heal_root / ".default").exists()
+            assert not stable.exists()
+            assert not default.exists() and not default.is_symlink()
+            assert not user_bin.exists() and not user_bin.is_symlink()
+            snapshot = request("install", "nightly", components=["compiler"])
+            nightly = heal_root / "nightly/bin/nifec"
+            assert snapshot["defaultVersion"] == "nightly"
+            assert (heal_root / ".default").read_text().strip() == "nightly"
+            assert default.is_symlink() and default.samefile(nightly)
+            assert user_bin.is_symlink() and user_bin.samefile(nightly)
+            snapshot = request("uninstall", "nightly")
+            assert snapshot["defaultVersion"] == "" and not snapshot["installed"]
+            assert not default.is_symlink() and not user_bin.exists()
+        finally:
+            manager.destroy(manager.handle)
+
+        other_root = extra_home / "data/uninstall-other"
+        manager = Manager(lib, root=other_root)
+        try:
+            request = manager.request
+            stable = other_root / STABLE
+            nightly = other_root / "nightly"
+            default = other_root / "bin/nifec"
+            marker = other_root / ".default"
+            request("install", STABLE, components=["compiler"])
+            request("install", "nightly", components=["compiler"])
+            request("set_default", "nightly")
+            assert marker.read_text().strip() == "nightly"
+            assert default.samefile(nightly / "bin/nifec")
+            assert user_bin.samefile(nightly / "bin/nifec")
+            snapshot = request("uninstall", STABLE)
+            assert snapshot["defaultVersion"] == "nightly"
+            assert marker.read_text().strip() == "nightly"
+            assert default.samefile(nightly / "bin/nifec")
+            assert user_bin.samefile(nightly / "bin/nifec")
+            assert not stable.exists()
+
+            snapshot = request("install", STABLE, components=["compiler"])
+            assert snapshot["defaultVersion"] == "nightly"
+            marker.unlink()
+            snapshot = request("uninstall", STABLE)
+            assert snapshot["defaultVersion"] == ""
+            assert "nightly" in {item["id"] for item in snapshot["installed"]}
+            assert not marker.exists()
+            assert default.is_symlink() and default.samefile(nightly / "bin/nifec")
+            assert user_bin.is_symlink() and user_bin.samefile(nightly / "bin/nifec")
+
+            external = extra_home / "external-nifec"
+            external.write_bytes(b"external")
+            user_bin.unlink()
+            user_bin.symlink_to(external)
+            snapshot = request("uninstall", "nightly")
+            assert snapshot["defaultVersion"] == "" and not snapshot["installed"]
+            assert not marker.exists()
+            assert not nightly.exists()
+            assert not default.exists() and not default.is_symlink()
+            assert user_bin.is_symlink() and os.readlink(user_bin) == str(external)
+            assert external.read_bytes() == b"external"
+
+            snapshot = request("install", STABLE, components=["compiler"])
+            assert snapshot["defaultVersion"] == STABLE
+            assert marker.read_text().strip() == STABLE
+            assert default.is_symlink() and default.samefile(stable / "bin/nifec")
+            assert user_bin.is_symlink() and os.readlink(user_bin) == str(external)
+            assert external.read_bytes() == b"external"
+        finally:
+            manager.destroy(manager.handle)
+
+        direct_root = extra_home / "data/uninstall-direct-user"
+        manager = Manager(lib, root=direct_root)
+        try:
+            request = manager.request
+            stable = direct_root / STABLE
+            compiler = stable / "bin/nifec"
+            default = direct_root / "bin/nifec"
+            request("install", STABLE, components=["compiler"])
+            (direct_root / ".default").unlink()
+            user_bin.unlink()
+            user_bin.symlink_to(compiler)
+            if os.geteuid() != 0:
+                mode = (direct_root / "bin").stat().st_mode
+                (direct_root / "bin").chmod(0o555)
+                try:
+                    error = request("uninstall", STABLE, fail=True)
+                    assert "Permission denied" in error, error
+                finally:
+                    (direct_root / "bin").chmod(mode)
+                assert stable.is_dir() and compiler.read_bytes() == STABLE.encode()
+                assert (stable / ".installed/compiler").is_file()
+                assert default.is_symlink() and default.samefile(compiler)
+                assert user_bin.is_symlink() and user_bin.samefile(compiler)
+                assert not (direct_root / ".default").exists()
+                assert not list(direct_root.glob(".nife-*"))
+            snapshot = request("uninstall", STABLE)
+            assert snapshot["defaultVersion"] == "" and not snapshot["installed"]
+            assert not default.exists() and not default.is_symlink()
+            assert not user_bin.exists() and not user_bin.is_symlink()
+        finally:
+            manager.destroy(manager.handle)
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--lib", type=Path, required=True)
@@ -490,6 +618,7 @@ def main():
                 finally:
                     manager.destroy(manager.handle)
                 exercise_defaults(args.lib, home)
+                exercise_uninstall_marker_loss(args.lib, home)
             finally:
                 server.shutdown()
                 thread.join()

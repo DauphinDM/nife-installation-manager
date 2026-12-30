@@ -2148,9 +2148,14 @@ struct Transaction {
         return true;
     }
 
-    bool replace(const std::wstring& path, const std::wstring& staged = {}) {
-        if (path_exists(path) &&
-            !move(path, join_path(temp, L"old-" + std::to_wstring(moves.size())))) return false;
+    bool replace(const std::wstring& path, const std::wstring& staged = {},
+                 std::wstring* backup = nullptr) {
+        if (backup) backup->clear();
+        if (path_exists(path)) {
+            auto old = join_path(temp, L"old-" + std::to_wstring(moves.size()));
+            if (!move(path, old)) return false;
+            if (backup) *backup = old;
+        }
         return staged.empty() || move(staged, path);
     }
 
@@ -2203,6 +2208,22 @@ struct Transaction {
             return fail(error, L"Cannot copy compiler: " + win_error(GetLastError()));
         return write_text_file(text, id + L"\n", error) && ensure_directory(bin, error) &&
                replace(exe, copy) && replace(marker, text);
+    }
+
+    bool removeOwnedDefaultCompiler(const std::wstring& root, const std::wstring& backup) {
+        const auto bin = join_path(root, L"bin");
+        const auto exe = join_path(bin, L"nifec.exe");
+        if (reparse(bin) || reparse(exe)) return true;
+        HANDLE existing = INVALID_HANDLE_VALUE;
+        if (!open_regular_file(exe, existing)) return true;
+        HANDLE source = INVALID_HANDLE_VALUE;
+        bool equal = false;
+        if (open_regular_file(join_path(backup, L"bin\\nifec.exe"), source)) {
+            equal = files_equal(existing, source);
+            CloseHandle(source);
+        }
+        CloseHandle(existing);
+        return !equal || replace(exe);
     }
 
     bool commit(bool success) {
@@ -2453,8 +2474,14 @@ bool Manager::uninstall(const std::wstring& id, std::wstring& error) {
     if (!tx.begin(root_)) return false;
     const auto version = join_path(root_, id);
     if (!managed(version)) return fail(error, L"Version is not installed.");
-    if (!tx.replace(version)) return false;
-    if (defaultVersion() == id && !tx.updateDefault(root_, L"")) return false;
+    const auto current = defaultVersion();
+    std::wstring backup;
+    if (!tx.replace(version, {}, &backup)) return false;
+    if (current == id) {
+        if (!tx.updateDefault(root_, L"")) return false;
+    } else if (current.empty() && !tx.removeOwnedDefaultCompiler(root_, backup)) {
+        return false;
+    }
     std::vector<InstalledVersion> remaining;
     if (!scanInstalled(remaining, error)) return false;
     return tx.commit(!remaining.empty() || remove_path_registry(root_, error));

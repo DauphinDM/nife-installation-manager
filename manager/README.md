@@ -170,7 +170,16 @@ State/gating rules:
   clobbered.
   Uninstall of the default clears `.default` and compiler links while leaving
   other compiler releases installed and non-default; removing `compiler` from
-  the default release also clears it.
+  the default release also clears it. When `.default` is missing or unreadable,
+  uninstall clears only owned default artifacts pointing at the removed
+  release: on Linux the root `bin/nifec` symlink only when it resolves into the
+  removed version tree and `~/.local/bin/nifec` only when it points at that root
+  link or the removed version, preserving links to other releases and external
+  or unrelated paths; on Windows `bin/nifec.exe` only when it is a regular
+  non-reparse file byte-identical to the removed release compiler, preserving
+  foreign or different bytes. A marker naming another default is left
+  untouched; failed uninstall cleanup or default updates roll back the removed
+  version and owned default files transactionally and clean staging.
 - Two-click uninstall confirmation resets after ~4 seconds or on another valid
   action: refresh, release selection (including the already-selected card),
   select-all, component toggle, component filter input, install, repair,

@@ -613,6 +613,43 @@ void clearDefault(const fs::path &root, const fs::path &stage) {
     }
 }
 
+bool resolvesInto(const fs::path &link, const fs::path &dir) {
+    if (!fs::is_symlink(link)) return false;
+    std::error_code error;
+    auto target = (link.parent_path() / fs::read_symlink(link, error)).lexically_normal();
+    if (error) return false;
+    auto relative = target.lexically_relative(dir);
+    return !relative.empty() && *relative.begin() != "..";
+}
+
+void clearOwnedDefaultLinks(const fs::path &root, const fs::path &version, const fs::path &stage) {
+    auto link = root / "bin/nifec";
+    auto user = home() / ".local/bin/nifec";
+    auto removed = root / version;
+    bool managed = directory(root / "bin") && resolvesInto(link, removed);
+    bool managedUser = false;
+    if (fs::is_symlink(user)) {
+        if (resolvesInto(user, removed)) {
+            managedUser = true;
+        } else if (managed) {
+            std::error_code error;
+            auto target = (user.parent_path() / fs::read_symlink(user, error)).lexically_normal();
+            managedUser = !error && target == link.lexically_normal();
+        }
+    }
+    if (managed) fs::rename(link, stage / "owned-nifec");
+    try {
+        if (managedUser) fs::remove(user);
+    } catch (...) {
+        if (managed) {
+            std::error_code error;
+            fs::rename(stage / "owned-nifec", link, error);
+            if (error) throw std::runtime_error("Cannot restore compiler link after failure");
+        }
+        throw;
+    }
+}
+
 void publish(Stage &stage, const fs::path &from, const fs::path &to, unsigned flags,
              const std::function<void()> &after) {
     if (renameat2(AT_FDCWD, from.c_str(), AT_FDCWD, to.c_str(), flags))
@@ -707,7 +744,11 @@ struct Manager {
             progress("remove", 0, 1, "Removing " + version);
             Stage stage(root);
             publish(stage, target, stage.path / "removed", RENAME_NOREPLACE, [&] {
-                if (active) clearDefault(root, stage.path);
+                if (active) {
+                    clearDefault(root, stage.path);
+                } else if (activeVersion.empty()) {
+                    clearOwnedDefaultLinks(root, version, stage.path);
+                }
             });
             progress("done", 1, 1, "Removed " + version);
         } else {
