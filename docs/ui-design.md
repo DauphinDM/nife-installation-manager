@@ -8,7 +8,9 @@ at, what is in it, and what can I do with it.
 - **One accent, one filled button.** Blue marks selection, state, and the single
   primary action. Red is reserved for Uninstall and errors.
 - **Boxes only where they group.** The component list is one framed table with
-  hairline rows; headings and text sit directly on the background.
+  hairline rows; headings and text sit directly on the background. Component
+  categories are full-width display-only heading rows showing selected counts;
+  library categories are indented under the `Libraries` heading.
 - **Plain state text.** `Stable release. Installed, used by default.` replaces
   badges, and actions that do not apply are hidden rather than greyed out.
 - **Two text sizes for content** (14px body, 13px supporting) plus 18px section

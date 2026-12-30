@@ -16,9 +16,10 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 STABLE = "0.8.1"
 LEGACY = "0.4.0"
 COMMIT = "a" * 40
+# Deliberately not alphabetical: helper output must preserve catalog.json order.
 CATALOG = [
-    {"name": "Math", "group": "Math", "description": "Math", "requires": []},
     {"name": "Vector", "group": "Geometry", "description": "Vectors", "requires": ["Math"]},
+    {"name": "Math", "group": "Math", "description": "Math", "requires": []},
 ]
 
 
@@ -149,8 +150,13 @@ def exercise(request, home, asset):
     assert releases["nightly"]["baseVersion"] == STABLE
     assert releases["nightly"]["commit"] == COMMIT
     catalog = request("catalog", STABLE)
+    assert [item["id"] for item in catalog["components"]] == [
+        "compiler", "lib-vector", "lib-math", "examples", "engine", "docs"
+    ], catalog["components"]
     components = {item["id"]: item for item in catalog["components"]}
     assert not catalog["legacy"] and "lib-math" in components["lib-vector"]["requires"]
+    assert components["lib-vector"]["group"] == "Geometry"
+    assert components["lib-math"]["group"] == "Math"
     request("set_default", STABLE, fail=True)
     request("install", STABLE, components=["compiler", "lib-vector"])
     assert {p.name for p in markers.iterdir()} == {"compiler", "lib-vector", "lib-math"}
@@ -224,6 +230,9 @@ def exercise(request, home, asset):
     assert not snapshot["defaultVersion"] and not snapshot["installed"]
     assert not (root / "nightly").exists() and not default.is_symlink()
     legacy = request("catalog", LEGACY)
+    assert [item["id"] for item in legacy["components"]] == [
+        "compiler", "libraries", "examples", "docs"
+    ], legacy["components"]
     assert legacy["legacy"] and "libraries" in {item["id"] for item in legacy["components"]}
     request("install", LEGACY, components=["compiler", "libraries"])
     assert (root / LEGACY / "share/nife/lib/Math.nife").is_file()

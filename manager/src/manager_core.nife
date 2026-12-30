@@ -28,6 +28,10 @@ public const i32 CatalogError = 3;
 public const i32 ModeInstall = 0;
 public const i32 ModeModify = 1;
 
+public const i32 FallbackToolchain = 0;
+public const i32 FallbackExtras = 1;
+public const i32 FallbackLibraries = 2;
+
 public struct Span {
     public i32 Offset;
     public i32 Length;
@@ -50,11 +54,14 @@ public struct ComponentSlot {
     public bool Installed;
     public bool Selected;
     public bool Shown;
+    public bool GroupShown;
     public bool Standard;
     public bool IsLibrary;
+    public i32 FallbackGroup;
     public Span Id;
     public Span Name;
     public Span Description;
+    public Span Group;
 }
 
 public struct Pending {
@@ -99,7 +106,8 @@ public Span EmptySpan() => Span(0, 0);
 
 public ReleaseSlot EmptyRelease() => ReleaseSlot(false, false, false, false, false, false, EmptySpan(), EmptySpan(), EmptySpan());
 
-public ComponentSlot EmptyComponent() => ComponentSlot(false, false, false, false, false, false, EmptySpan(), EmptySpan(), EmptySpan());
+public ComponentSlot EmptyComponent() => ComponentSlot(false, false, false, false, false, false, false, FallbackLibraries,
+                                                         EmptySpan(), EmptySpan(), EmptySpan(), EmptySpan());
 
 public Pending EmptyPending() => Pending(false, 0, PendingNone, -1, ModeInstall);
 
@@ -369,6 +377,109 @@ public bool ComponentMatchesFilter(in State s, in buffer catalogDoc, i32 slot) {
     return SpanContainsFilter(in catalogDoc, s.Components[slot].Description, in s);
 }
 
+private bool SlotHasGroup(in buffer doc, in ComponentSlot slot) {
+    return SpanIsString(in doc, slot.Group) && !SpanStringEmpty(in doc, slot.Group);
+}
+
+public bool ComponentHasGroup(in State s, in buffer doc, i32 slot) {
+    if (slot < 0 || slot >= MaxComponents || !s.Components[slot].Valid) { return false; }
+    return SlotHasGroup(in doc, s.Components[slot]);
+}
+
+private bool SpanEqualsFallback(in buffer doc, Span span, i32 fallback) {
+    if (fallback == FallbackToolchain) { return SpanStringEquals(in doc, span, "Toolchain"); }
+    if (fallback == FallbackExtras) { return SpanStringEquals(in doc, span, "Extras"); }
+    return SpanStringEquals(in doc, span, "Libraries");
+}
+
+private bool SlotsSameGroup(in buffer doc, in ComponentSlot left, in ComponentSlot right) {
+    bool leftHas = SlotHasGroup(in doc, left);
+    bool rightHas = SlotHasGroup(in doc, right);
+    if (leftHas && rightHas) { return SpanContentEquals(in doc, left.Group, in doc, right.Group); }
+    if (leftHas) { return SpanEqualsFallback(in doc, left.Group, right.FallbackGroup); }
+    if (rightHas) { return SpanEqualsFallback(in doc, right.Group, left.FallbackGroup); }
+    return left.FallbackGroup == right.FallbackGroup;
+}
+
+public bool SameComponentGroup(in State s, in buffer doc, i32 leftSlot, i32 rightSlot) {
+    if (leftSlot < 0 || leftSlot >= MaxComponents || rightSlot < 0 || rightSlot >= MaxComponents) { return false; }
+    if (!s.Components[leftSlot].Valid || !s.Components[rightSlot].Valid) { return false; }
+    return SlotsSameGroup(in doc, s.Components[leftSlot], s.Components[rightSlot]);
+}
+
+private bool AppendGroupContent(ref buffer out, ref i32 pos, in buffer doc, in ComponentSlot slot) {
+    if (SlotHasGroup(in doc, slot)) {
+        return AppendSpanContent(ref out, ref pos, in doc, slot.Group);
+    }
+    if (slot.FallbackGroup == FallbackToolchain) { return AppendText(ref out, ref pos, "Toolchain"); }
+    if (slot.FallbackGroup == FallbackExtras) { return AppendText(ref out, ref pos, "Extras"); }
+    return AppendText(ref out, ref pos, "Libraries");
+}
+
+public void CountGroupComponents(in State s, in buffer doc, i32 slot, ref i32 selected, ref i32 total) {
+    selected = 0;
+    total = 0;
+    if (slot < 0 || slot >= MaxComponents || !s.Components[slot].Valid) { return; }
+    mut i32 i = 0;
+    while (i < MaxComponents) {
+        if (SameComponentGroup(s, in doc, slot, i)) {
+            total += 1;
+            if (s.Components[i].Selected) { selected += 1; }
+        }
+        i += 1;
+    }
+}
+
+public bool IsFirstVisibleInGroup(in State s, in buffer doc, i32 slot) {
+    if (slot < 0 || slot >= MaxComponents || !s.Components[slot].Valid) { return false; }
+    if (!ComponentMatchesFilter(in s, in doc, slot)) { return false; }
+    mut i32 i = 0;
+    while (i < slot) {
+        if (s.Components[i].Valid && ComponentMatchesFilter(in s, in doc, i) &&
+            SameComponentGroup(s, in doc, slot, i)) {
+            return false;
+        }
+        i += 1;
+    }
+    return true;
+}
+
+public i32 BuildGroupHeadingToken(ref buffer out, in buffer doc, in State s, i32 slot) {
+    if (slot < 0 || slot >= MaxComponents || !s.Components[slot].Valid) { return -1; }
+    mut i32 selected = 0;
+    mut i32 total = 0;
+    CountGroupComponents(in s, in doc, slot, ref selected, ref total);
+    mut i32 pos = 0;
+    if (!AppendText(ref out, ref pos, "\"")) { return -1; }
+    if (!AppendGroupContent(ref out, ref pos, in doc, s.Components[slot])) { return -1; }
+    if (!AppendText(ref out, ref pos, " - ")) { return -1; }
+    if (!AppendInt(ref out, ref pos, selected)) { return -1; }
+    if (!AppendText(ref out, ref pos, " of ")) { return -1; }
+    if (!AppendInt(ref out, ref pos, total)) { return -1; }
+    if (!AppendText(ref out, ref pos, " selected\"")) { return -1; }
+    return pos;
+}
+
+public i32 BuildLibrariesHeadingToken(ref buffer out, in State s) {
+    mut i32 selected = 0;
+    mut i32 total = 0;
+    mut i32 i = StandardSlots;
+    while (i < MaxComponents) {
+        if (s.Components[i].Valid && s.Components[i].IsLibrary) {
+            total += 1;
+            if (s.Components[i].Selected) { selected += 1; }
+        }
+        i += 1;
+    }
+    mut i32 pos = 0;
+    if (!AppendText(ref out, ref pos, "\"Libraries - ")) { return -1; }
+    if (!AppendInt(ref out, ref pos, selected)) { return -1; }
+    if (!AppendText(ref out, ref pos, " of ")) { return -1; }
+    if (!AppendInt(ref out, ref pos, total)) { return -1; }
+    if (!AppendText(ref out, ref pos, " selected\"")) { return -1; }
+    return pos;
+}
+
 public i32 CountVisibleComponents(in State s, in buffer catalogDoc) {
     mut i32 count = 0;
     mut i32 i = 0;
@@ -464,6 +575,10 @@ public bool HasPending(in State s) {
         i += 1;
     }
     return false;
+}
+
+public bool ComponentsLocked(in State s) {
+    return HasPending(s) || s.CatalogState != CatalogReady;
 }
 
 public bool HasPendingKind(in State s, i32 kind) {
@@ -564,9 +679,11 @@ public void ResetCatalog(ref State s) {
         s.Components[i].Installed = false;
         s.Components[i].Selected = false;
         s.Components[i].IsLibrary = false;
+        s.Components[i].FallbackGroup = FallbackLibraries;
         s.Components[i].Id = EmptySpan();
         s.Components[i].Name = EmptySpan();
         s.Components[i].Description = EmptySpan();
+        s.Components[i].Group = EmptySpan();
         i += 1;
     }
     s.ValidComponents = 0;
@@ -777,6 +894,55 @@ private i32 StandardSlotIndex(in buffer doc, Span id) {
     return -1;
 }
 
+private i32 StandardFallbackGroup(i32 slot) {
+    if (slot == 0) { return FallbackToolchain; }
+    if (slot == 1) { return FallbackLibraries; }
+    if (slot < StandardSlots) { return FallbackExtras; }
+    return FallbackLibraries;
+}
+
+// Stable grouping of library slots by first catalog appearance of each group.
+private void OrderLibraryComponents(ref State s, in buffer doc, i32 count) {
+    if (count <= 1) { return; }
+    mut [ComponentSlot; 48] ordered = [EmptyComponent(); 48];
+    mut i32 orderedCount = 0;
+    mut i32 src = 0;
+    while (src < count) {
+        ComponentSlot item = s.Components[StandardSlots + src];
+        mut i32 insertAt = orderedCount;
+        mut i32 k = 0;
+        while (k < orderedCount) {
+            if (SlotsSameGroup(in doc, ordered[k], item)) {
+                insertAt = k + 1;
+                while (insertAt < orderedCount && SlotsSameGroup(in doc, ordered[insertAt], item)) {
+                    insertAt += 1;
+                }
+                break;
+            }
+            k += 1;
+        }
+        mut i32 move = orderedCount;
+        while (move > insertAt) {
+            ordered[move] = ordered[move - 1];
+            move -= 1;
+        }
+        ordered[insertAt] = item;
+        orderedCount += 1;
+        src += 1;
+    }
+    mut i32 i = 0;
+    while (i < count) {
+        bool shown = s.Components[StandardSlots + i].Shown;
+        bool groupShown = s.Components[StandardSlots + i].GroupShown;
+        bool standard = s.Components[StandardSlots + i].Standard;
+        s.Components[StandardSlots + i] = ordered[i];
+        s.Components[StandardSlots + i].Shown = shown;
+        s.Components[StandardSlots + i].GroupShown = groupShown;
+        s.Components[StandardSlots + i].Standard = standard;
+        i += 1;
+    }
+}
+
 public bool ApplyCatalog(ref State s, in buffer catalogDoc, in buffer releasesDoc) {
     if (s.CatalogLen <= 0 || !DocumentValid(in catalogDoc, s.CatalogLen)) { return false; }
     if (!HasSelected(s)) { return false; }
@@ -789,9 +955,11 @@ public bool ApplyCatalog(ref State s, in buffer catalogDoc, in buffer releasesDo
     mut i32 i = 0;
     while (i < MaxComponents) {
         bool shown = s.Components[i].Shown;
+        bool groupShown = s.Components[i].GroupShown;
         bool standard = s.Components[i].Standard;
         s.Components[i] = EmptyComponent();
         s.Components[i].Shown = shown;
+        s.Components[i].GroupShown = groupShown;
         s.Components[i].Standard = standard;
         i += 1;
     }
@@ -830,15 +998,23 @@ public bool ApplyCatalog(ref State s, in buffer catalogDoc, in buffer releasesDo
         mut Span installedFlag = EmptySpan();
         bool installed = FieldIn(in catalogDoc, item.Offset, item.Length, "installed", ref installedFlag) &&
                          CheckedString(in catalogDoc, installedFlag);
+        mut Span group = EmptySpan();
+        if (FieldIn(in catalogDoc, item.Offset, item.Length, "group", ref group) &&
+            (!SpanIsString(in catalogDoc, group) || SpanStringEmpty(in catalogDoc, group))) {
+            group = EmptySpan();
+        }
         s.Components[slot].Valid = true;
         s.Components[slot].Installed = installed;
         s.Components[slot].Selected = releaseInstalled ? installed : true;
         s.Components[slot].IsLibrary = slot >= StandardSlots;
+        s.Components[slot].FallbackGroup = StandardFallbackGroup(slot);
         s.Components[slot].Id = id;
         s.Components[slot].Name = name;
         s.Components[slot].Description = description;
+        s.Components[slot].Group = group;
         index += 1;
     }
+    OrderLibraryComponents(ref s, in catalogDoc, nextLibrary);
     RecountComponents(ref s);
     s.CatalogState = CatalogReady;
     s.CatalogSlot = s.SelectedSlot;
@@ -882,6 +1058,17 @@ public bool AppendComponentContainerId(ref buffer out, ref i32 pos, i32 slot) {
     if (slot == 3) { return AppendText(ref out, ref pos, "comp-slot-engine"); }
     if (slot == 4) { return AppendText(ref out, ref pos, "comp-slot-docs"); }
     if (!AppendText(ref out, ref pos, "comp-slot-lib-")) { return false; }
+    return AppendInt(ref out, ref pos, slot - StandardSlots);
+}
+
+public bool AppendGroupHeadingId(ref buffer out, ref i32 pos, i32 slot) {
+    if (slot < 0 || slot >= MaxComponents) { return false; }
+    if (slot == 0) { return AppendText(ref out, ref pos, "comp-group-tools"); }
+    if (slot < StandardSlots) {
+        if (!AppendText(ref out, ref pos, "comp-group-std-")) { return false; }
+        return AppendInt(ref out, ref pos, slot);
+    }
+    if (!AppendText(ref out, ref pos, "comp-group-lib-")) { return false; }
     return AppendInt(ref out, ref pos, slot - StandardSlots);
 }
 

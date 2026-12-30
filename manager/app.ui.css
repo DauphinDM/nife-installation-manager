@@ -305,6 +305,15 @@
   font-weight: bold;
 }
 
+.component-section {
+  color: var(--neat-text);
+}
+
+.component-subgroup {
+  padding: 6px 16px 6px 28px;
+  font-size: 12px;
+}
+
 .component-row {
   flex: 0 0 auto;
   gap: 0;

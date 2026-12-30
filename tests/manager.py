@@ -35,8 +35,10 @@ for _i in range(8):
     REQUIRED_IDS += (f"release-slot-{_i}", f"release-{_i}")
 for _name in ("compiler", "libraries", "examples", "engine", "docs"):
     REQUIRED_IDS += (f"comp-slot-{_name}", f"comp-{_name}")
+for _i in range(4):
+    REQUIRED_IDS += (f"comp-group-std-{_i + 1}",)
 for _i in range(48):
-    REQUIRED_IDS += (f"comp-slot-lib-{_i}", f"comp-lib-{_i}")
+    REQUIRED_IDS += (f"comp-slot-lib-{_i}", f"comp-lib-{_i}", f"comp-group-lib-{_i}")
 
 REQUIRED_ACTIONS = {
     "refresh-releases": "refresh-releases",
@@ -193,6 +195,30 @@ def check_sources() -> None:
         raise AssertionError("visibility commands must target slot containers (release-slot-N/comp-slot-*)")
     if "AppendReleaseSlotId" in vis_block or "AppendComponentSlotId" in vis_block:
         raise AssertionError("visibility commands must not target controls instead of hidden slot containers")
+    for removed in ("toggle-group", "ToggleComponentGroup", "CanToggleComponentGroup",
+                    "ParseGroupHeadingSlotId", "SendDisableGroupHeading"):
+        if removed in main_src or removed in core_src or removed in vis_block:
+            raise AssertionError(f"category headings must be display-only; found {removed}")
+    if "AppendGroupHeadingId" not in main_src or "SendGroupHeadingToken" not in main_src:
+        raise AssertionError("main.nife must render category headings without controls")
+    lock_start = main_src.find("private void RenderComponentLocks")
+    lock_end = main_src.find("private void RenderReleaseLocks", lock_start)
+    if lock_start < 0 or lock_end <= lock_start:
+        raise AssertionError("main.nife component lock renderer not found")
+    lock_block = main_src[lock_start:lock_end]
+    if "SendDisableComponent" not in lock_block or "MC.ComponentsLocked" not in lock_block:
+        raise AssertionError("component lock rendering must gate checkboxes through ComponentsLocked")
+    vis_fn_start = main_src.find("private void UpdateComponentVisibility")
+    vis_fn_end = main_src.find("private void ShowBannerToken", vis_fn_start)
+    if vis_fn_start < 0 or vis_fn_end <= vis_fn_start:
+        raise AssertionError("main.nife component visibility renderer not found")
+    vis_fn = main_src[vis_fn_start:vis_fn_end]
+    if "IsFirstVisibleInGroup" not in vis_fn or "AppendGroupHeadingVisibilityItem" not in vis_fn:
+        raise AssertionError("component visibility must show the first visible heading per category")
+    for helper in ("ComponentsLocked", "IsFirstVisibleInGroup", "BuildGroupHeadingToken",
+                   "BuildLibrariesHeadingToken", "CountGroupComponents"):
+        if f"public bool {helper}(" not in core_src and f"public i32 {helper}(" not in core_src and f"public void {helper}(" not in core_src:
+            raise AssertionError(f"manager_core.nife is missing {helper}")
     for helper in ("IsValidRange", "TryGetField", "ArrayLengthBytes", "ArrayItemBytes",
                    "DecodeStringBytes"):
         json_src = (NIFE_REPO / "lib" / "Json.nife").read_text(encoding="utf-8")
@@ -232,6 +258,15 @@ def check_ui_assets(work: Path) -> None:
     for node_id in ("comp-compiler", "comp-lib-0", "comp-lib-47"):
         if elements[node_id].tag != "checkbox":
             raise AssertionError(f"{node_id} must be a checkbox")
+    for node_id in ("comp-group-tools", "comp-group-std-1", "comp-group-lib-0",
+                    "comp-group-lib-47", "comp-group-libs"):
+        if elements[node_id].tag != "text":
+            raise AssertionError(f"{node_id} must be a display-only text heading")
+        if "hidden" not in elements[node_id].attrib.get("class", "").split():
+            raise AssertionError(f"{node_id} must start hidden")
+        for forbidden in ("action", "kind", "disabled"):
+            if forbidden in elements[node_id].attrib:
+                raise AssertionError(f"{node_id} must not carry {forbidden}")
     if elements["component-filter"].tag != "input":
         raise AssertionError("component-filter must be an input")
     if elements["component-filter"].attrib.get("type") != "search":
@@ -247,6 +282,10 @@ def check_ui_assets(work: Path) -> None:
         raise AssertionError("app.ui.css must include light theme variable overrides")
     if ".filter-input" not in css:
         raise AssertionError("app.ui.css must style .filter-input")
+    if ".component-subgroup" not in css or ".component-group" not in css:
+        raise AssertionError("app.ui.css must style category headings")
+    if ".group-action" in css:
+        raise AssertionError("app.ui.css must not keep unused button heading styles")
     preview = work / "ui-preview"
     run([sys.executable, NIFE_REPO / "tools" / "neat" / "neat.py", "build", xml_path,
          "--css", css_path, "-o", preview], timeout=60)
@@ -283,15 +322,21 @@ def check_native_doc_probe(work: Path) -> None:
         '  if (!doc->root || doc->root->rect.w != 1200 || doc->root->rect.h != 780) return 2;\n'
         '  if (argc > 3 && doc->root->style.bg != argv[3]) return 6;\n'
         '  const char *ids[] = {"release-list", "release-0", "release-slot-0", "comp-compiler",\n'
-        '    "comp-lib-0", "comp-lib-47", "component-filter", "progress", "install", "banner"};\n'
-        '  for (int i = 0; i < 10; ++i) if (!neatu::findById(*doc, ids[i])) {\n'
+        '    "comp-lib-0", "comp-lib-47", "comp-group-tools", "comp-group-libs",\n'
+        '    "comp-group-std-1", "comp-group-lib-0", "comp-group-lib-47",\n'
+        '    "component-filter", "progress", "install", "banner"};\n'
+        '  for (int i = 0; i < 15; ++i) if (!neatu::findById(*doc, ids[i])) {\n'
         '    std::fprintf(stderr, "missing id %s\\n", ids[i]); return 3;\n'
         '  }\n'
         '  auto *releaseSlot = neatu::findById(*doc, "release-slot-0");\n'
         '  auto *standard = neatu::findById(*doc, "comp-slot-compiler");\n'
         '  auto *library = neatu::findById(*doc, "comp-slot-lib-0");\n'
+        '  auto *toolsGroup = neatu::findById(*doc, "comp-group-tools");\n'
+        '  auto *libsGroup = neatu::findById(*doc, "comp-group-libs");\n'
+        '  auto *libGroup = neatu::findById(*doc, "comp-group-lib-0");\n'
         '  auto *banner = neatu::findById(*doc, "banner");\n'
         '  if (!releaseSlot->style.hidden || standard->style.hidden || !library->style.hidden ||\n'
+        '      !toolsGroup->style.hidden || !libsGroup->style.hidden || !libGroup->style.hidden ||\n'
         '      !banner->style.hidden) return 4;\n'
         '  if (neatu::findById(*doc, "progress")->style.min_h <= 0) return 5;\n'
         '  auto *releaseButton = neatu::findById(*doc, "release-0");\n'
@@ -300,7 +345,8 @@ def check_native_doc_probe(work: Path) -> None:
         '  if (!libraryCheck || !libraryCheck->parent || libraryCheck->parent->id != "comp-slot-lib-0") return 8;\n'
         '  auto *standardCheck = neatu::findById(*doc, "comp-compiler");\n'
         '  if (!standardCheck || !standardCheck->parent || standardCheck->parent->id != "comp-slot-compiler") return 9;\n'
-        '  for (const char *id : {"release-slot-0", "comp-slot-lib-0", "uninstall", "repair", "set-default", "progress"}) {\n'
+        '  for (const char *id : {"release-slot-0", "comp-slot-lib-0", "comp-group-tools",\n'
+        '      "comp-group-libs", "comp-group-lib-0", "uninstall", "repair", "set-default", "progress"}) {\n'
         '    auto *node = neatu::findById(*doc, id);\n'
         '    node->has_hidden_override = true; node->hidden_override = false;\n'
         '  }\n'
@@ -346,6 +392,10 @@ int main() {
   if (c.ids.size() != 1 || c.ids[0] != "ok") return 10;
   if (!neatu::parseHostCommand("{\"neat\":\"value\",\"id\":\"comp-compiler\",\"checked\":true,\"disabled\":false}", c)) return 11;
   if (!c.has_checked || !c.checked || !c.has_disabled || c.disabled) return 12;
+  if (!neatu::parseHostCommand("{\"neat\":\"update\",\"id\":\"comp-group-lib-47\",\"text\":\"Math - 1 of 5 selected\"}", c)) return 13;
+  if (c.kind != "update" || !c.has_text || c.text != "Math - 1 of 5 selected") return 14;
+  if (!neatu::parseHostCommand("{\"neat\":\"visible\",\"visible\":false,\"ids\":[\"comp-group-libs\",\"comp-group-tools\",\"comp-group-lib-47\"]}", c)) return 15;
+  if (c.kind != "visible" || c.visible || c.ids.size() != 3 || c.ids[2] != "comp-group-lib-47") return 16;
   std::printf("host-command-probe: ok\n");
   return 0;
 }
@@ -524,11 +574,20 @@ def check_helper_fixtures(helper: Path, work: Path) -> None:
                         if key not in releases:
                             raise AssertionError(f"fixture release missing: {key}")
                     catalog = request("catalog", mod.STABLE)
+                    order = [item["id"] for item in catalog["components"]]
+                    if order != ["compiler", "lib-vector", "lib-math", "examples", "engine", "docs"]:
+                        raise AssertionError(f"catalog order not preserved: {order}")
                     components = {item["id"]: item for item in catalog["components"]}
                     if catalog["legacy"] or "lib-vector" not in components:
                         raise AssertionError("unexpected stable catalog")
+                    if components["lib-vector"]["group"] != "Geometry" or components["lib-math"]["group"] != "Math":
+                        raise AssertionError("catalog groups not preserved in order")
                     if "lib-math" not in components["lib-vector"]["requires"]:
                         raise AssertionError("fixture dependency missing in catalog")
+                    legacy_catalog = request("catalog", mod.LEGACY)
+                    legacy_order = [item["id"] for item in legacy_catalog["components"]]
+                    if legacy_order != ["compiler", "libraries", "examples", "docs"]:
+                        raise AssertionError(f"legacy catalog order mismatch: {legacy_order}")
                     snapshot = request("install", mod.STABLE, components=["compiler", "lib-vector"])
                     installed = {item["id"]: item for item in snapshot["installed"]}
                     if mod.STABLE not in installed:
