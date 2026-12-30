@@ -64,6 +64,12 @@ python3 tests/manager.py --nife-dir /home/snobbledev/src/nife --build-dir /home/
   with `FILE_FLAG_OPEN_REPARSE_POINT`, rejects reparse/directory/device handles, and
   holds the existing compiler handle through marker restore; build and both test
   suites reran and passed.
+- Follow-up tests cover equal-length byte mismatch, >64 KiB multi-chunk comparison
+  (exact match heals; one-byte tail change refused), directory at `bin/nifec.exe`,
+  and a Windows API `CreateSymbolicLinkW` reparse point refused with
+  `Unsafe default compiler destination` while preserving marker state, version
+  tree, and staging cleanup. The Windows Wine tests and full manager tests reran
+  and passed.
 - Limits: Windows runtime verification stays under Wine; native Windows UAC/GUI not exercised.
 
 ## Assumptions and limits
