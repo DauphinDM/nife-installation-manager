@@ -412,6 +412,13 @@ public bool ParseIntToken(in buffer doc, Span span, ref i32 result) {
     return true;
 }
 
+public i32 ProgressPercent(i32 done, i32 total) {
+    if (total <= 0 || done <= 0) { return 0; }
+    if (done >= total) { return 100; }
+    i64 scaled = (done as i64) * 100;
+    return (scaled / (total as i64)) as i32;
+}
+
 public i32 BuildQuotedBytes(ref buffer token, in buffer raw, i32 start, i32 count) {
     i32 rawSize = Buffer.Length(in raw);
     if (start < 0 || count < 0 || start > rawSize - count) { return -1; }

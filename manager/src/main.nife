@@ -863,12 +863,8 @@ private void HandleProgress(u64 host, ref MC.State s, in buffer msg, i32 msgLeng
     bool hasDone = MC.FieldIn(in msg, 0, msgLength, "done", ref doneSpan) && MC.ParseIntToken(in msg, doneSpan, ref done);
     bool hasTotal = MC.FieldIn(in msg, 0, msgLength, "total", ref totalSpan) && MC.ParseIntToken(in msg, totalSpan, ref total);
     mut i32 percent = 0;
-    if (hasDone && hasTotal && total > 0) {
-        if (done >= total) {
-            percent = 100;
-        } else if (done > 0) {
-            percent = (done * 100) / total;
-        }
+    if (hasDone && hasTotal) {
+        percent = MC.ProgressPercent(done, total);
     }
     SendProgress(host, percent, ref cmd);
 }

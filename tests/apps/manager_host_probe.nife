@@ -116,6 +116,35 @@ private bool NeatLastBannerVisible() {
     return lastLength > 0 && BufferContains(in data, lastLength, "\"visible\":true");
 }
 
+private bool NeatLastProgressIs(i32 expected) {
+    mut buffer data = Buffer.New(16384);
+    mut i32 count = 0;
+    unsafe { count = probe_neat_count(); }
+    mut i32 last = -1;
+    mut i32 i = 0;
+    while (i < count) {
+        mut i32 length = -1;
+        unsafe { length = probe_neat_get(i, ref data, 16384); }
+        if (length > 0 && BufferContains(in data, length, "\"id\":\"progress\"")) { last = i; }
+        i += 1;
+    }
+    if (last < 0) { return false; }
+    mut buffer expectedBuf = Buffer.New(128);
+    mut i32 pos = 0;
+    if (!MC.AppendText(ref expectedBuf, ref pos, "{\"neat\":\"value\",\"id\":\"progress\",\"value\":")) { return false; }
+    if (!MC.AppendInt(ref expectedBuf, ref pos, expected)) { return false; }
+    if (!MC.AppendText(ref expectedBuf, ref pos, "}")) { return false; }
+    mut i32 lastLength = -1;
+    unsafe { lastLength = probe_neat_get(last, ref data, 16384); }
+    if (lastLength != pos) { return false; }
+    mut i32 j = 0;
+    while (j < pos) {
+        if (data[j] != expectedBuf[j]) { return false; }
+        j += 1;
+    }
+    return true;
+}
+
 private bool NeatLastCommandHas(str prefix, str needle) {
     mut buffer data = Buffer.New(16384);
     mut i32 count = 0;
@@ -762,6 +791,73 @@ private i32 TestSnapshotOversizedNoOperation() {
 }
 
 
+private i32 CheckProgressValue(ref MC.State s, i32 done, i32 total, i32 expected,
+                               ref buffer releasesDoc, ref buffer snapshotDoc, ref buffer catalogDoc,
+                               ref buffer requestBuf, ref buffer cmd, ref buffer token, ref buffer decoded) {
+    mut buffer msg = Buffer.New(512);
+    mut i32 pos = 0;
+    if (!MC.AppendText(ref msg, ref pos, "{\"event\":\"progress\",\"id\":2,\"operation\":\"refresh\",\"phase\":\"download\",\"done\":")) { return 1; }
+    if (!MC.AppendInt(ref msg, ref pos, done)) { return 2; }
+    if (!MC.AppendText(ref msg, ref pos, ",\"total\":")) { return 3; }
+    if (!MC.AppendInt(ref msg, ref pos, total)) { return 4; }
+    if (!MC.AppendText(ref msg, ref pos, ",\"message\":\"\"}")) { return 5; }
+    ResetProbes();
+    HandleHelperMessage(1, 1, ref s, in msg, pos,
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (!NeatLastProgressIs(expected)) { return 6; }
+    return 0;
+}
+
+private i32 TestProgressPercent() {
+    mut MC.State s = MC.NewState();
+    mut buffer releasesDoc = Buffer.New(65536);
+    mut buffer snapshotDoc = Buffer.New(65536);
+    mut buffer catalogDoc = Buffer.New(65536);
+    if (!LoadInitial(ref s, ref releasesDoc, ref snapshotDoc, ref catalogDoc)) { return 1; }
+    mut buffer requestBuf = Buffer.New(8192);
+    mut buffer cmd = Buffer.New(16384);
+    mut buffer token = Buffer.New(16384);
+    mut buffer decoded = Buffer.New(16384);
+    mut i32 rc = CheckProgressValue(ref s, 24000000, 25000000, 96,
+                                    ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                                    ref requestBuf, ref cmd, ref token, ref decoded);
+    if (rc != 0) { return 10 + rc; }
+    rc = CheckProgressValue(ref s, 21474837, 25000000, 85,
+                            ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                            ref requestBuf, ref cmd, ref token, ref decoded);
+    if (rc != 0) { return 20 + rc; }
+    rc = CheckProgressValue(ref s, 21474837, 21474838, 99,
+                            ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                            ref requestBuf, ref cmd, ref token, ref decoded);
+    if (rc != 0) { return 30 + rc; }
+    rc = CheckProgressValue(ref s, 21474837, 21474837, 100,
+                            ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                            ref requestBuf, ref cmd, ref token, ref decoded);
+    if (rc != 0) { return 40 + rc; }
+    rc = CheckProgressValue(ref s, 5, 0, 0,
+                            ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                            ref requestBuf, ref cmd, ref token, ref decoded);
+    if (rc != 0) { return 50 + rc; }
+    rc = CheckProgressValue(ref s, 0, 1, 0,
+                            ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                            ref requestBuf, ref cmd, ref token, ref decoded);
+    if (rc != 0) { return 60 + rc; }
+    rc = CheckProgressValue(ref s, 1, 1, 100,
+                            ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                            ref requestBuf, ref cmd, ref token, ref decoded);
+    if (rc != 0) { return 70 + rc; }
+    rc = CheckProgressValue(ref s, -1, 10, 0,
+                            ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                            ref requestBuf, ref cmd, ref token, ref decoded);
+    if (rc != 0) { return 80 + rc; }
+    rc = CheckProgressValue(ref s, 1, -1, 0,
+                            ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                            ref requestBuf, ref cmd, ref token, ref decoded);
+    if (rc != 0) { return 90 + rc; }
+    return 0;
+}
+
 private i32 TestUninstallDisarm() {
     mut MC.State s = MC.NewState();
     mut buffer releasesDoc = Buffer.New(65536);
@@ -882,6 +978,8 @@ public i32 Main() {
     if (rc != 0) { Console.WriteLine("host-probe: standalone oversized snapshot failed"); return 300 + rc; }
     rc = TestUninstallDisarm();
     if (rc != 0) { Console.WriteLine("host-probe: uninstall disarm failed"); return 320 + rc; }
+    rc = TestProgressPercent();
+    if (rc != 0) { Console.WriteLine("host-probe: progress percent failed"); return 340 + rc; }
     Console.WriteLine("manager-host-probe: ok");
     return 0;
 }

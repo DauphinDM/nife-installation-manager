@@ -23,8 +23,11 @@ embedded browser.
 `Neat.SendBuffer` (`update`, `value`, batched `visible`, and `class`) and
 correlates helper responses by request id. Helper async `progress` events drive
 the 0..100 progress bar and update status text only while status is unlocked,
-so pinned errors and operation results are not overwritten. Errors appear in the
-native banner and status line.
+so pinned errors and operation results are not overwritten. Progress `done` and
+`total` tokens are parsed as `i32` and converted with `MC.ProgressPercent`
+using 64-bit scaling: `total <= 0` or `done <= 0` yields 0, `done >= total`
+yields 100, and other values truncate to 0..99, so byte counts above 21,474,836
+do not overflow. Errors appear in the native banner and status line.
 
 On Windows, `NifeInstallationManager.exe` is a small wrapper/CLI with icon and
 manifest. Launching it without CLI arguments starts `NifeManagerApp.exe` (the
