@@ -120,6 +120,10 @@ State/gating rules:
 - `repair`, `uninstall`, and `set-default` are hidden unless the selected release
   is installed; `set-default` is also hidden for the current default. `progress`
   is shown only while an operation runs.
+- Two-click uninstall confirmation resets after ~4 seconds or on another valid
+  action: refresh, release selection (including the already-selected card),
+  select-all, component toggle, component filter input, install, repair,
+  set-default, or open-folder. Malformed UI events do not reset it.
 - `open-folder` requires loaded snapshot/root state.
 - Dependencies listed by the catalog are expanded by `nifeinstall` on install;
   after every snapshot-changing operation, the host reloads `catalog` so

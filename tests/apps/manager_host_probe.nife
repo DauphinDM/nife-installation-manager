@@ -42,6 +42,30 @@ private i32 NifeCount() {
     return count;
 }
 
+private i32 NeatCount() {
+    mut i32 count = 0;
+    unsafe { count = probe_neat_count(); }
+    return count;
+}
+
+private void SendUiMessage(ref MC.State s, str text, ref buffer releasesDoc, ref buffer snapshotDoc,
+                           ref buffer catalogDoc, ref buffer requestBuf, ref buffer cmd,
+                           ref buffer token, ref buffer decoded) {
+    mut buffer msg = Str.ToBuffer(text);
+    HandleUiMessage(1, 1, ref s, in msg, Buffer.Length(in msg),
+                    in releasesDoc, in snapshotDoc, in catalogDoc,
+                    ref requestBuf, ref cmd, ref token, ref decoded);
+}
+
+private bool UninstallLabelReset() {
+    return NeatLastCommandHas("\"neat\":\"update\",\"id\":\"uninstall\"", "\"text\":\"Uninstall\"") &&
+           !NeatLastCommandHas("\"neat\":\"update\",\"id\":\"uninstall\"", "Click again to uninstall");
+}
+
+private bool UninstallArmedRemoved() {
+    return NeatLastCommandHas("\"neat\":\"class\",\"id\":\"uninstall\"", "\"remove\":[\"armed\"]");
+}
+
 private bool NeatHas(str needle) {
     mut buffer data = Buffer.New(16384);
     mut i32 count = 0;
@@ -737,6 +761,92 @@ private i32 TestSnapshotOversizedNoOperation() {
     return 0;
 }
 
+
+private i32 TestUninstallDisarm() {
+    mut MC.State s = MC.NewState();
+    mut buffer releasesDoc = Buffer.New(65536);
+    mut buffer snapshotDoc = Buffer.New(65536);
+    mut buffer catalogDoc = Buffer.New(65536);
+    if (!LoadInitial(ref s, ref releasesDoc, ref snapshotDoc, ref catalogDoc)) { return 1; }
+    mut buffer requestBuf = Buffer.New(8192);
+    mut buffer cmd = Buffer.New(16384);
+    mut buffer token = Buffer.New(16384);
+    mut buffer decoded = Buffer.New(16384);
+    str uninstallClick = "{\"neat\":\"event\",\"event\":\"click\",\"id\":\"uninstall\",\"action\":\"uninstall\",\"name\":\"\",\"value\":\"\"}";
+
+    ResetProbes();
+    SendUiMessage(ref s, uninstallClick, ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    if (!s.UninstallArmed || s.UninstallTicks != 160 || MC.HasPendingKind(s, MC.PendingUninstall)) { return 2; }
+    if (!NeatLastCommandHas("\"neat\":\"update\",\"id\":\"uninstall\"", "Click again to uninstall")) { return 3; }
+    if (!NeatLastCommandHas("\"neat\":\"class\",\"id\":\"uninstall\"", "\"add\":[\"armed\"]")) { return 4; }
+    if (NifeCount() != 0) { return 5; }
+
+    ResetProbes();
+    SendUiMessage(ref s, "{\"neat\":\"event\",\"event\":\"change\",\"id\":\"comp-examples\",\"action\":\"\",\"name\":\"\",\"value\":true}",
+                  ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.UninstallArmed || s.UninstallTicks != 0 || MC.HasPendingKind(s, MC.PendingUninstall)) { return 6; }
+    if (!UninstallLabelReset() || !UninstallArmedRemoved()) { return 7; }
+    if (NifeCount() != 0) { return 8; }
+
+    ResetProbes();
+    SendUiMessage(ref s, uninstallClick, ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    if (!s.UninstallArmed) { return 9; }
+    ResetProbes();
+    SendUiMessage(ref s, "{\"neat\":\"event\",\"event\":\"input\",\"id\":\"component-filter\",\"action\":\"\",\"name\":\"\",\"value\":\"Math\"}",
+                  ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.UninstallArmed || s.UninstallTicks != 0 || s.FilterLength != 4 ||
+        MC.HasPendingKind(s, MC.PendingUninstall)) { return 10; }
+    if (!UninstallLabelReset() || !UninstallArmedRemoved()) { return 11; }
+    if (NifeCount() != 0) { return 12; }
+
+    ResetProbes();
+    SendUiMessage(ref s, uninstallClick, ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    if (!s.UninstallArmed) { return 13; }
+    ResetProbes();
+    SendUiMessage(ref s, "{\"neat\":\"event\",\"event\":\"click\",\"id\":\"release-1\",\"action\":\"select-release\",\"name\":\"\",\"value\":\"\"}",
+                  ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.SelectedSlot != 1 || s.UninstallArmed || s.UninstallTicks != 0 ||
+        MC.HasPendingKind(s, MC.PendingUninstall)) { return 14; }
+    if (!UninstallLabelReset() || !UninstallArmedRemoved()) { return 15; }
+    if (NifeCount() != 0) { return 16; }
+
+    ResetProbes();
+    SendUiMessage(ref s, uninstallClick, ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    if (!s.UninstallArmed) { return 17; }
+    ResetProbes();
+    SendUiMessage(ref s, "{\"neat\":\"event\",\"event\":\"click\"",
+                  ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    SendUiMessage(ref s, "{\"neat\":\"event\",\"event\":\"change\",\"id\":\"comp-bogus\",\"value\":true}",
+                  ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    SendUiMessage(ref s, "{\"neat\":\"event\",\"event\":\"change\",\"id\":\"comp-examples\",\"value\":\"true\"}",
+                  ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    SendUiMessage(ref s, "{\"neat\":\"event\",\"event\":\"input\",\"id\":\"component-filter\",\"value\":7}",
+                  ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    SendUiMessage(ref s, "{\"neat\":\"event\",\"event\":\"click\",\"id\":\"release-9\",\"action\":\"select-release\"}",
+                  ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    if (!s.UninstallArmed || s.UninstallTicks != 160) { return 18; }
+    if (NeatCount() != 0 || NifeCount() != 0) { return 19; }
+
+    ResetProbes();
+    SendUiMessage(ref s, uninstallClick, ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.UninstallArmed || s.UninstallTicks != 0 || !MC.HasPendingKind(s, MC.PendingUninstall)) { return 20; }
+    if (!NifeHas("\"command\":\"uninstall\"") || !NifeHas("\"version\":\"0.8.1\"")) { return 21; }
+    return 0;
+}
+
 public i32 Main() {
     mut i32 rc = TestRefreshSelection();
     if (rc != 0) { Console.WriteLine("host-probe: refresh selection failed"); return rc; }
@@ -770,6 +880,8 @@ public i32 Main() {
     if (rc != 0) { Console.WriteLine("host-probe: operation oversized snapshot failed"); return 280 + rc; }
     rc = TestSnapshotOversizedNoOperation();
     if (rc != 0) { Console.WriteLine("host-probe: standalone oversized snapshot failed"); return 300 + rc; }
+    rc = TestUninstallDisarm();
+    if (rc != 0) { Console.WriteLine("host-probe: uninstall disarm failed"); return 320 + rc; }
     Console.WriteLine("manager-host-probe: ok");
     return 0;
 }

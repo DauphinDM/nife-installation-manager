@@ -486,6 +486,8 @@ public bool SetComponentFilter(ref State s, in buffer raw, i32 length) {
         i += 1;
     }
     s.FilterLength = count;
+    s.UninstallArmed = false;
+    s.UninstallTicks = 0;
     return true;
 }
 
@@ -849,10 +851,10 @@ public void ResetCatalog(ref State s) {
 
 public bool SelectSlot(ref State s, i32 slot) {
     if (!CanSelectRelease(s, slot)) { return false; }
-    if (s.SelectedSlot == slot) { return false; }
-    s.SelectedSlot = slot;
     s.UninstallArmed = false;
     s.UninstallTicks = 0;
+    if (s.SelectedSlot == slot) { return false; }
+    s.SelectedSlot = slot;
     ResetCatalog(ref s);
     return true;
 }
@@ -872,6 +874,8 @@ public bool SelectReleaseByIdBytes(ref State s, in buffer releasesDoc, in buffer
 public bool ToggleComponent(ref State s, i32 slot, bool checked) {
     if (!CanToggleComponent(s, slot)) { return false; }
     s.Components[slot].Selected = checked;
+    s.UninstallArmed = false;
+    s.UninstallTicks = 0;
     RecountComponents(ref s);
     return true;
 }

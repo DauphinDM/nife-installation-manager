@@ -179,6 +179,17 @@ public i32 Main() {
     }
     if (!expired || s.UninstallArmed || ticks != 160) { return 45; }
 
+    if (MC.ClickUninstall(ref s) != 1 || !s.UninstallArmed || s.UninstallTicks != 160) { return 207; }
+    if (!MC.ToggleComponent(ref s, 2, true) || s.UninstallArmed || s.UninstallTicks != 0) { return 208; }
+    if (MC.ClickUninstall(ref s) != 1 || !s.UninstallArmed) { return 209; }
+    buffer filterArmed = Str.ToBuffer("mAtH");
+    if (!MC.SetComponentFilter(ref s, in filterArmed, Buffer.Length(in filterArmed)) ||
+        s.UninstallArmed || s.UninstallTicks != 0) { return 210; }
+    if (MC.ClickUninstall(ref s) != 1 || !s.UninstallArmed) { return 211; }
+    if (MC.SelectSlot(ref s, 1) || s.SelectedSlot != 1 || s.UninstallArmed || s.UninstallTicks != 0) { return 212; }
+    if (MC.ClickUninstall(ref s) != 1 || !s.UninstallArmed) { return 213; }
+    if (MC.ClickUninstall(ref s) != 2 || s.UninstallArmed || s.UninstallTicks != 0) { return 214; }
+
     if (!MC.SelectSlot(ref s, 0) || s.SelectedSlot != 0 || s.CatalogState != MC.CatalogNone || s.ValidComponents != 0) { return 46; }
     if (!MC.HasComponentFilter(s) || s.FilterLength != 4) { return 90; }
     if (MC.SelectSlot(ref s, 0)) { return 47; }

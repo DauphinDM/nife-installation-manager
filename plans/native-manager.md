@@ -154,7 +154,9 @@ Dependencies/waves:
   release selects components flagged installed by `catalog`. Dependencies are
   expanded by `nifeinstall` on install, then the catalog is reloaded to show
   the resulting installed set.
-- Two-click uninstall confirmation resets after ~4 seconds or on other action.
+- Two-click uninstall confirmation resets after ~4 seconds or on another valid
+  action (refresh, release selection including the selected card, select-all,
+  component toggle/filter input, install, repair, set-default, open-folder).
 - No new third-party dependencies; no changes to existing packaging/test
   expectations for `manager/`.
 

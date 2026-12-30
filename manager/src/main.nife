@@ -1175,7 +1175,10 @@ private void HandleUiMessage(u64 host, u64 helper, ref MC.State s, in buffer msg
             mut i32 slot = -1;
             if (!ParseReleaseSlotId(in msg, idSpan, ref slot)) { return; }
             if (!MC.CanSelectRelease(s, slot)) { return; }
-            if (!MC.SelectSlot(ref s, slot)) { return; }
+            if (!MC.SelectSlot(ref s, slot)) {
+                RenderActions(host, s, ref cmd, ref token);
+                return;
+            }
             s.StatusLocked = false;
             MaybeRequestCatalog(host, helper, ref s, in releasesDoc, ref requestBuf, ref cmd, ref token);
             RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
@@ -1269,6 +1272,7 @@ private void HandleUiMessage(u64 host, u64 helper, ref MC.State s, in buffer msg
     mut i32 slot = -1;
     if (!ParseComponentSlotId(in msg, idSpan, ref slot)) { return; }
     bool checked = MC.SpanRawEquals(in msg, valueSpan, "true");
+    if (!checked && !MC.SpanRawEquals(in msg, valueSpan, "false")) { return; }
     if (!MC.ToggleComponent(ref s, slot, checked)) {
         RenderComponents(host, ref s, in catalogDoc, ref cmd, ref token);
         RenderComponentLocks(host, s, ref cmd);
