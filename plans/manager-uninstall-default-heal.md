@@ -25,19 +25,30 @@ Marker-loss healing for repair/apply/default is already documented in
 - A marker naming another default is left untouched and no links/copies of
   other releases are removed.
 - When `.default` is missing or extracts empty:
-  - Linux removes `<root>/bin/nifec` only if it is a symlink whose target
-    resolves into the removed `<root>/<version>` tree, and removes
-    `~/.local/bin/nifec` only if it points at that owned root link or directly
-    into the removed version tree. Links to another installed release,
-    external/unrelated symlinks, regular files, and the marker itself are
-    preserved. The root link is staged for rollback before the user link is
-    removed; publish failure restores the removed version.
-  - Windows removes `<root>/bin/nifec.exe` only if `bin` and the file are not
-    reparse points and `open_regular_file`/`files_equal` confirm the file is
-    byte-identical to the compiler inside the moved version backup. Foreign,
-    different, directory, reparse, or unreadable copies are preserved and
-    uninstall still succeeds. Removal uses the existing `Transaction` move
-    log; failures restore the version and compiler copy, and staging is removed.
+  - Linux moves the root `bin/nifec` entry (only when `bin` is a real
+    directory) and a present `~/.local/bin/nifec` entry into staging with
+    `renameat2(..., RENAME_NOREPLACE)` before inspecting the moved entry. The
+    moved symlink's raw target is resolved relative to its original location,
+    following symlink chains and intermediate directory symlinks (bounded 40
+    expansions, lexical fallback once a component is missing in the moved
+    removed tree). It is owned when the target resolves into the removed
+    `<root>/<version>` tree, or for the user link when it reaches the owned
+    root link path. Owned entries stay staged for commit cleanup; non-owned
+    foreign/different entries are restored to the original path with
+    `RENAME_NOREPLACE` without overwriting a concurrent path. Any failure rolls
+    back staged owned entries, publishes back the removed version, and retains
+    displaced foreign entries as backup with an error if restoration is
+    impossible.
+  - Windows moves `<root>/bin/nifec.exe` into transaction staging first via
+    `replace(exe, {}, &backup)` (after checking `bin` is not a reparse point),
+    then opens the moved entry and the moved release backup compiler with
+    `open_regular_file` and compares bytes with `files_equal`. Byte-identical
+    regular non-reparse copies stay staged and are deleted on commit; foreign,
+    different, directory, reparse, or unreadable entries are restored to
+    `<root>/bin/nifec.exe` without clobbering a concurrent path and the move
+    record is dropped. If restoration fails, uninstall returns an error and the
+    transaction rolls back the version move/backup, retaining the foreign
+    entry in backup if needed.
 - After owned marker-loss cleanup, installing another compiler release sees no
   `.default` and auto-defaults/links normally.
 - No UI, helper ABI, or core protocol changes.
@@ -81,8 +92,22 @@ python3 tests/manager.py --nife-dir /home/snobbledev/src/nife --build-dir /home/
   cleanup.
 - Full `python3 tests/manager.py ...` passed (`manager: PASS`, GUI runtime skipped
   without isolated Xvfb display).
+- Follow-up review hardening of `491a076`:
+  - Linux symlink resolution now follows chains and intermediate directory
+    symlinks with bounded lexical fallback, and root/user entries are moved
+    into `RENAME_NOREPLACE` staging before verification with restore/backup
+    semantics; tests cover file-symlink and directory-symlink chains, chained
+    external symlinks, foreign regular root files, preserved external user
+    links, direct user links, and permission rollback.
+  - Windows now moves `bin/nifec.exe` into transaction staging before handle
+    verification/comparison and restores mismatches without clobbering; tests
+    cover equal/foreign bytes, directory, reparse, marker-other, and rollback
+    cases with staging cleanup.
+  - Reran helper build, Linux helper tests, Windows manager/setup build + Wine
+    tests, and full `tests/manager.py`; all passed.
 - Limits: Windows runtime verification remains under Wine; native Windows
-  UAC/GUI not exercised. Marker-loss ownership is conservative (lexical symlink
-  target checks on Linux, exact byte equality on Windows), so unrelated paths
-  are intentionally left for manual cleanup. Do not push or touch the original
-  checkout.
+  UAC/GUI not exercised. Marker-loss ownership is conservative (target-chain
+  checks on Linux, exact byte equality on Windows), so unrelated paths are
+  intentionally left for manual cleanup. Restore-impossible races report an
+  error and retain the displaced entry as backup rather than overwriting a
+  concurrent path. Do not push or touch the original checkout.

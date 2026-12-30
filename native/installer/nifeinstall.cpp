@@ -613,40 +613,161 @@ void clearDefault(const fs::path &root, const fs::path &stage) {
     }
 }
 
-bool resolvesInto(const fs::path &link, const fs::path &dir) {
-    if (!fs::is_symlink(link)) return false;
-    std::error_code error;
-    auto target = (link.parent_path() / fs::read_symlink(link, error)).lexically_normal();
-    if (error) return false;
-    auto relative = target.lexically_relative(dir);
+struct LinkResolution {
+    fs::path path;
+    bool resolved;
+};
+
+bool pathWithin(const fs::path &path, const fs::path &dir) {
+    auto relative = path.lexically_relative(dir);
     return !relative.empty() && *relative.begin() != "..";
+}
+
+LinkResolution resolveSymlink(const fs::path &original, const fs::path &target,
+                              const fs::path &stop = {}) {
+    fs::path current = (original.parent_path() / target).lexically_normal();
+    for (int expansions = 0; expansions < 40; ++expansions) {
+        if (!stop.empty() && current == stop) return {current, true};
+        bool replaced = false;
+        fs::path prefix;
+        for (auto it = current.begin(); it != current.end(); ++it) {
+            prefix /= *it;
+            std::error_code error;
+            auto status = fs::symlink_status(prefix, error);
+            if (error) {
+                if (error == std::errc::no_such_file_or_directory ||
+                    error == std::errc::not_a_directory)
+                    break;
+                return {current, false};
+            }
+            if (status.type() == fs::file_type::not_found || status.type() == fs::file_type::none)
+                break;
+            if (status.type() != fs::file_type::symlink) continue;
+            auto link = fs::read_symlink(prefix, error);
+            if (error) return {current, false};
+            fs::path next = prefix.parent_path() / link;
+            for (auto rest = std::next(it); rest != current.end(); ++rest) next /= *rest;
+            current = next.lexically_normal();
+            replaced = true;
+            break;
+        }
+        if (!replaced) return {current, true};
+    }
+    return {current, false};
+}
+
+bool movedSymlinkOwned(const fs::path &moved, const fs::path &original, const fs::path &removed,
+                       const fs::path &rootLink, bool rootOwned, bool userLink) {
+    std::error_code error;
+    auto status = fs::symlink_status(moved, error);
+    if (error || status.type() != fs::file_type::symlink) return false;
+    auto target = fs::read_symlink(moved, error);
+    if (error) return false;
+    auto resolved = resolveSymlink(
+        original, target, userLink && rootOwned ? rootLink.lexically_normal() : fs::path{});
+    if (!resolved.resolved) return false;
+    if (pathWithin(resolved.path, removed)) return true;
+    return userLink && rootOwned && resolved.path == rootLink.lexically_normal();
+}
+
+bool moveEntry(const fs::path &from, const fs::path &to) {
+    if (renameat2(AT_FDCWD, from.c_str(), AT_FDCWD, to.c_str(), RENAME_NOREPLACE) == 0)
+        return true;
+    if (errno == ENOENT || errno == ENOTDIR) return false;
+    throw std::system_error(errno, std::generic_category(), "Cannot move " + from.string());
+}
+
+bool restoreEntry(const fs::path &from, const fs::path &to) {
+    return renameat2(AT_FDCWD, from.c_str(), AT_FDCWD, to.c_str(), RENAME_NOREPLACE) == 0;
+}
+
+string retainRootEntry(const fs::path &root, const fs::path &backup) {
+    try {
+        Stage rescue(root);
+        auto destination = rescue.path / "entry";
+        if (renameat2(AT_FDCWD, backup.c_str(), AT_FDCWD, destination.c_str(), RENAME_NOREPLACE) != 0)
+            return {};
+        auto retained = rescue.path;
+        rescue.path.clear();
+        return retained.string();
+    } catch (...) {
+        return {};
+    }
 }
 
 void clearOwnedDefaultLinks(const fs::path &root, const fs::path &version, const fs::path &stage) {
     auto link = root / "bin/nifec";
     auto user = home() / ".local/bin/nifec";
     auto removed = root / version;
-    bool managed = directory(root / "bin") && resolvesInto(link, removed);
-    bool managedUser = false;
-    if (fs::is_symlink(user)) {
-        if (resolvesInto(user, removed)) {
-            managedUser = true;
-        } else if (managed) {
-            std::error_code error;
-            auto target = (user.parent_path() / fs::read_symlink(user, error)).lexically_normal();
-            managedUser = !error && target == link.lexically_normal();
+    auto rootBackup = stage / "owned-nifec";
+    bool rootStaged = false, rootOwned = false;
+    std::unique_ptr<Stage> local;
+    fs::path userBackup;
+    bool userStaged = false;
+    auto rollback = [&]() {
+        bool restored = true;
+        if (userStaged) {
+            if (restoreEntry(userBackup, user)) userStaged = false;
+            else restored = false;
         }
-    }
-    if (managed) fs::rename(link, stage / "owned-nifec");
+        if (rootStaged) {
+            if (restoreEntry(rootBackup, link)) rootStaged = false;
+            else restored = false;
+        }
+        return restored;
+    };
     try {
-        if (managedUser) fs::remove(user);
-    } catch (...) {
-        if (managed) {
-            std::error_code error;
-            fs::rename(stage / "owned-nifec", link, error);
-            if (error) throw std::runtime_error("Cannot restore compiler link after failure");
+        if (directory(root / "bin") && moveEntry(link, rootBackup)) {
+            rootStaged = true;
+            rootOwned = movedSymlinkOwned(rootBackup, link, removed, link, false, false);
+            if (!rootOwned) {
+                if (!restoreEntry(rootBackup, link))
+                    throw std::system_error(errno, std::generic_category(),
+                                            "Cannot restore " + link.string());
+                rootStaged = false;
+            }
         }
-        throw;
+        std::error_code error;
+        auto status = fs::symlink_status(user, error);
+        bool present = !error && status.type() != fs::file_type::not_found &&
+                       status.type() != fs::file_type::none;
+        if (present) {
+            local = std::make_unique<Stage>(user.parent_path());
+            userBackup = local->path / "owned-nifec";
+            if (moveEntry(user, userBackup)) {
+                userStaged = true;
+                bool userOwned = movedSymlinkOwned(userBackup, user, removed, link, rootOwned, true);
+                if (!userOwned) {
+                    if (!restoreEntry(userBackup, user))
+                        throw std::system_error(errno, std::generic_category(),
+                                                "Cannot restore " + user.string());
+                    userStaged = false;
+                }
+            }
+        }
+    } catch (...) {
+        auto failure = std::current_exception();
+        bool restored = rollback();
+        string retained;
+        if (userStaged && local) {
+            retained = local->path.string();
+            local->path.clear();
+            userStaged = false;
+        }
+        if (rootStaged) {
+            auto path = retainRootEntry(root, rootBackup);
+            if (!path.empty()) {
+                if (!retained.empty()) retained += ", ";
+                retained += path;
+            }
+            rootStaged = false;
+        }
+        if (!restored) {
+            string message = "Cannot restore default compiler entries";
+            if (!retained.empty()) message += "; backup retained in " + retained;
+            throw std::runtime_error(message);
+        }
+        std::rethrow_exception(failure);
     }
 }
 

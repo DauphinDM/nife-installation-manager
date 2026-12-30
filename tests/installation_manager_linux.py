@@ -555,6 +555,100 @@ def exercise_uninstall_marker_loss(lib, home):
         finally:
             manager.destroy(manager.handle)
 
+        user_bin.unlink(missing_ok=True)
+        chain_root = extra_home / "data/uninstall-chain"
+        manager = Manager(lib, root=chain_root)
+        try:
+            request = manager.request
+            stable = chain_root / STABLE
+            compiler = stable / "bin/nifec"
+            default = chain_root / "bin/nifec"
+            alias = chain_root / "bin/alias-nifec"
+            request("install", STABLE, components=["compiler"])
+            (chain_root / ".default").unlink()
+            alias.symlink_to(f"../{STABLE}/bin/nifec")
+            default.unlink()
+            default.symlink_to(alias.name)
+            assert user_bin.is_symlink() and user_bin.samefile(compiler)
+            snapshot = request("uninstall", STABLE)
+            assert snapshot["defaultVersion"] == "" and not snapshot["installed"]
+            assert not (chain_root / ".default").exists()
+            assert not stable.exists()
+            assert not default.exists() and not default.is_symlink()
+            assert not user_bin.exists() and not user_bin.is_symlink()
+            assert not list(chain_root.glob(".nife-*"))
+            assert not list(user_bin.parent.glob(".nife-*"))
+
+            snapshot = request("install", STABLE, components=["compiler"])
+            assert snapshot["defaultVersion"] == STABLE
+            alias.unlink()
+            alias_dir = chain_root / "bin/alias-dir"
+            alias_dir.symlink_to(f"../{STABLE}")
+            (chain_root / ".default").unlink()
+            default.unlink()
+            default.symlink_to(f"{alias_dir.name}/bin/nifec")
+            assert user_bin.is_symlink() and user_bin.samefile(compiler)
+            snapshot = request("uninstall", STABLE)
+            assert snapshot["defaultVersion"] == "" and not snapshot["installed"]
+            assert not (chain_root / ".default").exists()
+            assert not stable.exists()
+            assert not default.exists() and not default.is_symlink()
+            assert not user_bin.exists() and not user_bin.is_symlink()
+            assert not list(chain_root.glob(".nife-*"))
+            assert not list(user_bin.parent.glob(".nife-*"))
+        finally:
+            manager.destroy(manager.handle)
+
+        foreign_root = extra_home / "data/uninstall-foreign-root"
+        manager = Manager(lib, root=foreign_root)
+        try:
+            request = manager.request
+            stable = foreign_root / STABLE
+            default = foreign_root / "bin/nifec"
+            request("install", STABLE, components=["compiler"])
+            (foreign_root / ".default").unlink()
+            default.unlink()
+            default.write_bytes(b"foreign-root")
+            assert user_bin.is_symlink() and os.readlink(user_bin) == str(default)
+            snapshot = request("uninstall", STABLE)
+            assert snapshot["defaultVersion"] == "" and not snapshot["installed"]
+            assert not stable.exists() and not (foreign_root / ".default").exists()
+            assert not default.is_symlink() and default.read_bytes() == b"foreign-root"
+            assert user_bin.is_symlink() and os.readlink(user_bin) == str(default)
+            assert not list(foreign_root.glob(".nife-*"))
+            assert not list(user_bin.parent.glob(".nife-*"))
+        finally:
+            manager.destroy(manager.handle)
+
+        user_bin.unlink(missing_ok=True)
+        external_root = extra_home / "data/uninstall-external-chain"
+        manager = Manager(lib, root=external_root)
+        try:
+            request = manager.request
+            stable = external_root / STABLE
+            default = external_root / "bin/nifec"
+            request("install", STABLE, components=["compiler"])
+            (external_root / ".default").unlink()
+            external = extra_home / "external-target"
+            external.write_bytes(b"external")
+            external_link = external_root / "external-alias"
+            external_link.symlink_to(external)
+            default.unlink()
+            default.symlink_to(external_link)
+            assert user_bin.is_symlink() and os.readlink(user_bin) == str(default)
+            snapshot = request("uninstall", STABLE)
+            assert snapshot["defaultVersion"] == "" and not snapshot["installed"]
+            assert not stable.exists() and not (external_root / ".default").exists()
+            assert default.is_symlink() and os.readlink(default) == str(external_link)
+            assert default.samefile(external)
+            assert user_bin.is_symlink() and os.readlink(user_bin) == str(default)
+            assert user_bin.samefile(external)
+            assert external.read_bytes() == b"external"
+            assert not list(external_root.glob(".nife-*"))
+            assert not list(user_bin.parent.glob(".nife-*"))
+        finally:
+            manager.destroy(manager.handle)
+
         direct_root = extra_home / "data/uninstall-direct-user"
         manager = Manager(lib, root=direct_root)
         try:

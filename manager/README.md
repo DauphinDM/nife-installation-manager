@@ -172,14 +172,20 @@ State/gating rules:
   other compiler releases installed and non-default; removing `compiler` from
   the default release also clears it. When `.default` is missing or unreadable,
   uninstall clears only owned default artifacts pointing at the removed
-  release: on Linux the root `bin/nifec` symlink only when it resolves into the
-  removed version tree and `~/.local/bin/nifec` only when it points at that root
-  link or the removed version, preserving links to other releases and external
-  or unrelated paths; on Windows `bin/nifec.exe` only when it is a regular
-  non-reparse file byte-identical to the removed release compiler, preserving
-  foreign or different bytes. A marker naming another default is left
-  untouched; failed uninstall cleanup or default updates roll back the removed
-  version and owned default files transactionally and clean staging.
+  release: on Linux the root `bin/nifec` symlink only when its target chain
+  resolves into the removed version tree and `~/.local/bin/nifec` only when it
+  points at that root link or the removed version, preserving links to other
+  releases and external or unrelated paths; candidate root/user entries are
+  moved into staging with `RENAME_NOREPLACE` before verification and restored
+  without overwriting concurrent paths (or retained as backup with an error if
+  restoration is impossible). On Windows the candidate `bin/nifec.exe` entry is
+  moved into transaction staging before byte comparison with the removed
+  release compiler; it is removed only when the moved entry is a regular
+  non-reparse file byte-identical to that compiler, while foreign, different,
+  directory, or reparse entries are restored without clobbering concurrent
+  paths. A marker naming another default is left untouched; failed uninstall
+  cleanup or default updates roll back the removed version and owned default
+  files transactionally and clean staging.
 - Two-click uninstall confirmation resets after ~4 seconds or on another valid
   action: refresh, release selection (including the already-selected card),
   select-all, component toggle, component filter input, install, repair,

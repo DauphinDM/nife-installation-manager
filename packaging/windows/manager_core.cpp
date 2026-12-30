@@ -2213,17 +2213,26 @@ struct Transaction {
     bool removeOwnedDefaultCompiler(const std::wstring& root, const std::wstring& backup) {
         const auto bin = join_path(root, L"bin");
         const auto exe = join_path(bin, L"nifec.exe");
-        if (reparse(bin) || reparse(exe)) return true;
+        if (reparse(bin)) return true;
+        std::wstring staged;
+        if (!replace(exe, {}, &staged)) return false;
+        if (staged.empty()) return true;
         HANDLE existing = INVALID_HANDLE_VALUE;
-        if (!open_regular_file(exe, existing)) return true;
         HANDLE source = INVALID_HANDLE_VALUE;
         bool equal = false;
-        if (open_regular_file(join_path(backup, L"bin\\nifec.exe"), source)) {
-            equal = files_equal(existing, source);
-            CloseHandle(source);
+        if (open_regular_file(staged, existing)) {
+            if (open_regular_file(join_path(backup, L"bin\\nifec.exe"), source)) {
+                equal = files_equal(existing, source);
+                CloseHandle(source);
+            }
+            CloseHandle(existing);
         }
-        CloseHandle(existing);
-        return !equal || replace(exe);
+        if (equal) return true;
+        if (!MoveFileW(to_extended(staged).c_str(), to_extended(exe).c_str()))
+            return fail(error, L"Cannot restore unmanaged compiler " + exe + L": " +
+                               win_error(GetLastError()));
+        moves.pop_back();
+        return true;
     }
 
     bool commit(bool success) {

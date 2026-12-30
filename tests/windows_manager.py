@@ -335,7 +335,7 @@ def lifecycle(cli, drive, cli_root=ROOT):
     assert not (root / "bin/nifec.exe").exists()
 
 
-def uninstall_checks(cli, drive):
+def uninstall_checks(cli, drive, run):
     heal_path = drive / "Nife Uninstall Heal"
     heal_root = r"C:\Nife Uninstall Heal"
     stable = heal_path / "1.0.0"
@@ -400,6 +400,43 @@ def uninstall_checks(cli, drive):
     assert current.st_ino == before.st_ino
     assert current.st_mtime_ns == before.st_mtime_ns
     assert_no_staging(foreign_path)
+
+    directory_path = drive / "Nife Uninstall Directory"
+    directory_root = r"C:\Nife Uninstall Directory"
+    stable = directory_path / "1.0.0"
+    marker = directory_path / ".default"
+    compiler = directory_path / "bin/nifec.exe"
+    cli("--install", directory_root, "1.0.0", "compiler")
+    marker.unlink()
+    compiler.unlink()
+    compiler.mkdir()
+    (compiler / "keep").write_bytes(b"keep")
+    cli("--uninstall", directory_root, "1.0.0")
+    assert not stable.exists() and not marker.exists()
+    assert compiler.is_dir() and (compiler / "keep").read_bytes() == b"keep"
+    assert_no_staging(directory_path)
+
+    reparse_path = drive / "Nife Uninstall Reparse"
+    reparse_root = r"C:\Nife Uninstall Reparse"
+    stable = reparse_path / "1.0.0"
+    marker = reparse_path / ".default"
+    compiler = reparse_path / "bin/nifec.exe"
+    link_helper = drive / "NifeUninstallReparseHelper.exe"
+    subprocess.run(["x86_64-w64-mingw32-g++", "-std=c++20", "-O2", "-static", "-municode",
+                    REPO / "tests/windows_manager_link.cpp", "-o", link_helper], check=True)
+    target = drive / "NifeUninstallReparseTarget.exe"
+    target.write_bytes(b"reparse-target")
+    cli("--install", reparse_root, "1.0.0", "compiler")
+    marker.unlink()
+    compiler.unlink()
+    run(link_helper, r"C:\Nife Uninstall Reparse\bin\nifec.exe",
+        r"C:\NifeUninstallReparseTarget.exe")
+    entries = sorted(path.name for path in compiler.parent.iterdir())
+    assert any(name.startswith("nifec.exe") for name in entries)
+    cli("--uninstall", reparse_root, "1.0.0")
+    assert not stable.exists() and not marker.exists()
+    assert sorted(path.name for path in compiler.parent.iterdir()) == entries
+    assert_no_staging(reparse_path)
 
     rollback_path = drive / "Nife Uninstall Rollback"
     rollback_root = r"C:\Nife Uninstall Rollback"
@@ -557,7 +594,7 @@ def main():
                 run("wineboot", "-i")
                 cli = partial(run, manager)
                 lifecycle(cli, drive)
-                uninstall_checks(cli, drive)
+                uninstall_checks(cli, drive, run)
                 heal_checks(cli, drive, run)
                 worker_checks(run, manager, drive)
                 for machine in (False, True):
