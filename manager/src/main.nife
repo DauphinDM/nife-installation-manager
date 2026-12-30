@@ -849,8 +849,11 @@ private void MaybeRequestCatalog(u64 host, u64 helper, ref MC.State s, in buffer
                                  ref buffer requestBuf, ref buffer cmd, ref buffer token) {
     if (helper == 0 || !MC.HasSelected(s)) { return; }
     if (MC.HasPendingKind(s, MC.PendingRefresh)) { return; }
-    if (s.CatalogState != MC.CatalogNone) { return; }
     if (MC.HasPendingKind(s, MC.PendingCatalog)) { return; }
+    if (s.CatalogState != MC.CatalogNone && s.CatalogState != MC.CatalogError) { return; }
+    if (s.CatalogState == MC.CatalogError) {
+        MC.ResetCatalog(ref s);
+    }
     StartCatalogRequest(host, helper, ref s, in releasesDoc, ref requestBuf, ref cmd, ref token);
 }
 

@@ -661,6 +661,220 @@ private i32 TestInvalidRefreshRecovery() {
     return 0;
 }
 
+private i32 ForceCatalogError(ref MC.State s, ref buffer releasesDoc, ref buffer snapshotDoc,
+                              ref buffer catalogDoc, ref buffer requestBuf, ref buffer cmd,
+                              ref buffer token, ref buffer decoded) {
+    if (MC.BeginPending(ref s, MC.PendingCatalog, s.SelectedSlot, 0) != 1) { return 1; }
+    s.CatalogState = MC.CatalogLoading;
+    s.CatalogSlot = s.SelectedSlot;
+    mut buffer badCatalog = Str.ToBuffer("{\"id\":1,\"ok\":true,\"data\":{\"version\":\"0.8.1\",\"legacy\":false,\"components\":[{\"name\":\"No id\"}]}}");
+    HandleHelperMessage(1, 1, ref s, in badCatalog, Buffer.Length(in badCatalog),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.CatalogState != MC.CatalogError || s.CatalogSlot != -1) { return 2; }
+    if (s.ValidComponents != 0 || s.SelectedComponents != 0) { return 3; }
+    if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 4; }
+    if (!NeatHas("Components response was invalid") || !NeatLastStatusHas("Could not load components")) { return 5; }
+    if (!NeatHas("Components unavailable. Refresh to try again.")) { return 6; }
+    if (MC.HasPending(s)) { return 7; }
+    return 0;
+}
+
+private i32 CatalogErrorRefreshFailureCase(str snapshotResponse, str refreshResponse, str expectedBanner) {
+    mut MC.State s = MC.NewState();
+    mut buffer releasesDoc = Buffer.New(65536);
+    mut buffer snapshotDoc = Buffer.New(65536);
+    mut buffer catalogDoc = Buffer.New(65536);
+    if (!LoadInitial(ref s, ref releasesDoc, ref snapshotDoc, ref catalogDoc)) { return 1; }
+    mut buffer requestBuf = Buffer.New(8192);
+    mut buffer cmd = Buffer.New(16384);
+    mut buffer token = Buffer.New(16384);
+    mut buffer decoded = Buffer.New(16384);
+    ResetProbes();
+    i32 setup = ForceCatalogError(ref s, ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                                  ref requestBuf, ref cmd, ref token, ref decoded);
+    if (setup != 0) { return 10 + setup; }
+    if (MC.BeginPending(ref s, MC.PendingSnapshot, s.SelectedSlot, MC.ModeInstall) != 2) { return 20; }
+    if (MC.BeginPending(ref s, MC.PendingRefresh, s.SelectedSlot, 0) != 3) { return 21; }
+    mut buffer snapshotMsg = Str.ToBuffer(snapshotResponse);
+    HandleHelperMessage(1, 1, ref s, in snapshotMsg, Buffer.Length(in snapshotMsg),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (NifeCount() != 0) { return 22; }
+    if (!MC.HasPendingKind(s, MC.PendingRefresh) || MC.HasPendingKind(s, MC.PendingSnapshot)) { return 23; }
+    mut buffer refreshMsg = Str.ToBuffer(refreshResponse);
+    HandleHelperMessage(1, 1, ref s, in refreshMsg, Buffer.Length(in refreshMsg),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.CatalogState != MC.CatalogLoading || s.CatalogSlot != 1) { return 30; }
+    if (!MC.HasPendingKind(s, MC.PendingCatalog)) { return 31; }
+    if (MC.HasPendingKind(s, MC.PendingRefresh) || MC.HasPendingKind(s, MC.PendingSnapshot)) { return 32; }
+    if (NifeCount() != 1) { return 33; }
+    if (!NifeHas("\"command\":\"catalog\"") || !NifeHas("\"version\":\"0.8.1\"")) { return 34; }
+    if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 35; }
+    if (!NeatLastStatusHas("Could not load releases") || NeatLastStatusHas("Ready")) { return 36; }
+    if (!NeatLastBannerVisible() || !NeatHas(expectedBanner)) { return 37; }
+    CompletePendingCatalog(ref s, "0.8.1", ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                           ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.CatalogState != MC.CatalogReady || s.CatalogSlot != 1) { return 40; }
+    if (s.ValidComponents != 1 || s.SelectedComponents != 1 || !s.Components[0].Valid) { return 41; }
+    if (!MC.SpanStringEquals(in catalogDoc, s.Components[0].Id, "compiler")) { return 42; }
+    if (MC.HasPending(s) || NifeCount() != 1) { return 43; }
+    if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 44; }
+    if (!NeatLastStatusHas("Could not load releases") || NeatLastStatusHas("Ready")) { return 45; }
+    if (!NeatLastBannerVisible() || !NeatHas(expectedBanner)) { return 46; }
+    return 0;
+}
+
+private i32 TestCatalogErrorRefreshFailures() {
+    str snapshotSuccess = "{\"id\":2,\"ok\":true,\"data\":{\"root\":\"/home/test/.local/share/nife\",\"defaultVersion\":\"0.8.1\",\"installed\":[{\"id\":\"0.8.1\",\"baseVersion\":\"0.8.1\",\"channel\":\"stable\",\"components\":[\"compiler\",\"lib-math\"],\"isDefault\":true,\"meta\":{}}]}}";
+    str snapshotFailure = "{\"id\":2,\"ok\":false,\"error\":\"snapshot failed\"}";
+    mut i32 rc = CatalogErrorRefreshFailureCase(snapshotFailure, "{\"id\":3,\"ok\":false,\"error\":\"refresh failed\"}", "Couldn't load releases: refresh failed");
+    if (rc != 0) { return rc; }
+    rc = CatalogErrorRefreshFailureCase(snapshotFailure, "{\"id\":3,\"ok\":true,\"data\":{\"releases\":[{\"title\":\"No id\"}]}}", "Releases response was invalid");
+    if (rc != 0) { return 40 + rc; }
+    rc = CatalogErrorRefreshFailureCase(snapshotSuccess, "{\"id\":3,\"ok\":false,\"error\":\"refresh failed\"}", "Couldn't load releases: refresh failed");
+    if (rc != 0) { return 80 + rc; }
+    return 0;
+}
+
+private i32 TestOversizedRefreshRecoversFailedCatalog() {
+    mut MC.State s = MC.NewState();
+    mut buffer releasesDoc = Buffer.New(256);
+    mut buffer snapshotDoc = Buffer.New(65536);
+    mut buffer catalogDoc = Buffer.New(65536);
+    if (!LoadInitial(ref s, ref releasesDoc, ref snapshotDoc, ref catalogDoc)) { return 1; }
+    mut buffer requestBuf = Buffer.New(8192);
+    mut buffer cmd = Buffer.New(16384);
+    mut buffer token = Buffer.New(16384);
+    mut buffer decoded = Buffer.New(16384);
+    ResetProbes();
+    i32 setup = ForceCatalogError(ref s, ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                                  ref requestBuf, ref cmd, ref token, ref decoded);
+    if (setup != 0) { return 10 + setup; }
+    i32 oldReleasesLength = s.ReleasesLen;
+    if (MC.BeginPending(ref s, MC.PendingSnapshot, s.SelectedSlot, MC.ModeInstall) != 2) { return 20; }
+    if (MC.BeginPending(ref s, MC.PendingRefresh, s.SelectedSlot, 0) != 3) { return 21; }
+    mut buffer snapshotFailure = Str.ToBuffer("{\"id\":2,\"ok\":false,\"error\":\"snapshot failed\"}");
+    HandleHelperMessage(1, 1, ref s, in snapshotFailure, Buffer.Length(in snapshotFailure),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    mut buffer refreshMsg = Buffer.New(4096);
+    mut i32 pos = 0;
+    if (!MC.AppendText(ref refreshMsg, ref pos, "{\"id\":3,\"ok\":true,\"data\":{\"releases\":[{\"id\":\"0.8.1\",\"channel\":\"stable\",\"title\":\"Nife 0.8.1\",\"notes\":\"")) { return 22; }
+    mut i32 piece = 0;
+    while (piece < 8) {
+        if (!MC.AppendText(ref refreshMsg, ref pos, "0123456789012345678901234567890123456789012345678901234567890123")) { return 23; }
+        piece += 1;
+    }
+    if (!MC.AppendText(ref refreshMsg, ref pos, "\"}]}}")) { return 24; }
+    HandleHelperMessage(1, 1, ref s, in refreshMsg, pos,
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.ReleasesLen != oldReleasesLength || s.SelectedSlot != 1 || !s.Releases[1].Valid ||
+        !MC.SpanStringEquals(in releasesDoc, s.Releases[1].Id, "0.8.1")) { return 30; }
+    if (s.CatalogState != MC.CatalogLoading || s.CatalogSlot != 1) { return 31; }
+    if (!MC.HasPendingKind(s, MC.PendingCatalog) || MC.HasPendingKind(s, MC.PendingSnapshot) ||
+        MC.HasPendingKind(s, MC.PendingRefresh)) { return 32; }
+    if (NifeCount() != 1 || !NifeHas("\"command\":\"catalog\"") || !NifeHas("\"version\":\"0.8.1\"")) { return 33; }
+    if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 34; }
+    if (!NeatLastStatusHas("Could not load releases") || NeatLastStatusHas("Ready")) { return 35; }
+    if (!NeatLastBannerVisible() || !NeatHas("Releases response was too large")) { return 36; }
+    CompletePendingCatalog(ref s, "0.8.1", ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                           ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.CatalogState != MC.CatalogReady || s.CatalogSlot != 1) { return 40; }
+    if (s.ValidComponents != 1 || s.SelectedComponents != 1 || !s.Components[0].Valid) { return 41; }
+    if (MC.HasPending(s) || NifeCount() != 1) { return 42; }
+    if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 43; }
+    if (!NeatLastStatusHas("Could not load releases") || NeatLastStatusHas("Ready")) { return 44; }
+    if (!NeatLastBannerVisible() || !NeatHas("Releases response was too large")) { return 45; }
+    return 0;
+}
+
+private i32 TestCatalogRetryFailureAndOverlap() {
+    mut MC.State s = MC.NewState();
+    mut buffer releasesDoc = Buffer.New(65536);
+    mut buffer snapshotDoc = Buffer.New(65536);
+    mut buffer catalogDoc = Buffer.New(65536);
+    if (!LoadInitial(ref s, ref releasesDoc, ref snapshotDoc, ref catalogDoc)) { return 1; }
+    mut buffer requestBuf = Buffer.New(8192);
+    mut buffer cmd = Buffer.New(16384);
+    mut buffer token = Buffer.New(16384);
+    mut buffer decoded = Buffer.New(16384);
+    ResetProbes();
+    i32 setup = ForceCatalogError(ref s, ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                                  ref requestBuf, ref cmd, ref token, ref decoded);
+    if (setup != 0) { return 10 + setup; }
+    if (MC.BeginPending(ref s, MC.PendingSnapshot, s.SelectedSlot, MC.ModeInstall) != 2) { return 20; }
+    if (MC.BeginPending(ref s, MC.PendingRefresh, s.SelectedSlot, 0) != 3) { return 21; }
+    mut buffer snapshotFailure = Str.ToBuffer("{\"id\":2,\"ok\":false,\"error\":\"snapshot failed\"}");
+    HandleHelperMessage(1, 1, ref s, in snapshotFailure, Buffer.Length(in snapshotFailure),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (NifeCount() != 0 || s.CatalogState != MC.CatalogError || s.CatalogSlot != -1) { return 22; }
+    if (!MC.HasPendingKind(s, MC.PendingRefresh) || MC.HasPendingKind(s, MC.PendingSnapshot)) { return 23; }
+    if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 24; }
+    if (!NeatLastStatusHas("Could not read installed versions") || NeatLastStatusHas("Ready")) { return 25; }
+    mut buffer refreshFailure = Str.ToBuffer("{\"id\":3,\"ok\":false,\"error\":\"refresh failed\"}");
+    HandleHelperMessage(1, 1, ref s, in refreshFailure, Buffer.Length(in refreshFailure),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.CatalogState != MC.CatalogLoading || s.CatalogSlot != 1) { return 30; }
+    if (!MC.HasPendingKind(s, MC.PendingCatalog) || MC.HasPendingKind(s, MC.PendingSnapshot) ||
+        MC.HasPendingKind(s, MC.PendingRefresh)) { return 31; }
+    if (NifeCount() != 1 || !NifeHas("\"command\":\"catalog\"") || !NifeHas("\"version\":\"0.8.1\"")) { return 32; }
+    if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 33; }
+    if (!NeatLastStatusHas("Could not load releases") || NeatLastStatusHas("Ready")) { return 34; }
+    if (!NeatLastBannerVisible() || !NeatHas("Couldn't load releases: refresh failed")) { return 35; }
+    mut i32 neatBefore = NeatCount();
+    mut buffer duplicateRefresh = Str.ToBuffer("{\"id\":3,\"ok\":false,\"error\":\"refresh failed again\"}");
+    HandleHelperMessage(1, 1, ref s, in duplicateRefresh, Buffer.Length(in duplicateRefresh),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (NifeCount() != 1 || NeatCount() != neatBefore) { return 40; }
+    if (s.CatalogState != MC.CatalogLoading || s.CatalogSlot != 1 || !MC.HasPendingKind(s, MC.PendingCatalog)) { return 41; }
+    if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 42; }
+    if (!NeatLastStatusHas("Could not load releases") || NeatLastStatusHas("Ready")) { return 43; }
+    mut buffer catalogFailure = Str.ToBuffer("{\"id\":4,\"ok\":false,\"error\":\"catalog failed\"}");
+    HandleHelperMessage(1, 1, ref s, in catalogFailure, Buffer.Length(in catalogFailure),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.CatalogState != MC.CatalogError || s.CatalogSlot != -1) { return 50; }
+    if (s.ValidComponents != 0 || s.SelectedComponents != 0 || MC.HasPending(s)) { return 51; }
+    if (NifeCount() != 1) { return 52; }
+    if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 53; }
+    if (!NeatLastStatusHas("Could not load components") || NeatLastStatusHas("Ready")) { return 54; }
+    if (!NeatLastBannerVisible() || !NeatHas("Couldn't load components: catalog failed")) { return 55; }
+    if (MC.BeginPending(ref s, MC.PendingSnapshot, s.SelectedSlot, MC.ModeInstall) != 5) { return 60; }
+    if (MC.BeginPending(ref s, MC.PendingRefresh, s.SelectedSlot, 0) != 6) { return 61; }
+    mut i32 nifeBefore = NifeCount();
+    mut buffer snapshotFailureAgain = Str.ToBuffer("{\"id\":5,\"ok\":false,\"error\":\"snapshot failed\"}");
+    HandleHelperMessage(1, 1, ref s, in snapshotFailureAgain, Buffer.Length(in snapshotFailureAgain),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    mut buffer refreshFailureAgain = Str.ToBuffer("{\"id\":6,\"ok\":false,\"error\":\"refresh failed\"}");
+    HandleHelperMessage(1, 1, ref s, in refreshFailureAgain, Buffer.Length(in refreshFailureAgain),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.CatalogState != MC.CatalogLoading || s.CatalogSlot != 1) { return 70; }
+    if (!MC.HasPendingKind(s, MC.PendingCatalog) || MC.HasPendingKind(s, MC.PendingRefresh) ||
+        MC.HasPendingKind(s, MC.PendingSnapshot)) { return 71; }
+    if (NifeCount() != nifeBefore + 1 || !NifeHas("\"command\":\"catalog\"") ||
+        !NifeHas("\"version\":\"0.8.1\"")) { return 72; }
+    if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 73; }
+    if (!NeatLastStatusHas("Could not load releases") || NeatLastStatusHas("Ready")) { return 74; }
+    if (!NeatLastBannerVisible()) { return 75; }
+    CompletePendingCatalog(ref s, "0.8.1", ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                           ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.CatalogState != MC.CatalogReady || s.CatalogSlot != 1) { return 80; }
+    if (s.ValidComponents != 1 || s.SelectedComponents != 1 || MC.HasPending(s)) { return 81; }
+    if (NifeCount() != nifeBefore + 1) { return 82; }
+    if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 83; }
+    if (!NeatLastStatusHas("Could not load releases") || NeatLastStatusHas("Ready")) { return 84; }
+    if (!NeatLastBannerVisible()) { return 85; }
+    return 0;
+}
+
 private i32 TestSuccessfulRefreshPair() {
     mut MC.State s = MC.NewState();
     mut buffer releasesDoc = Buffer.New(65536);
@@ -1648,6 +1862,12 @@ public i32 Main() {
     if (rc != 0) { Console.WriteLine("host-probe: invalid snapshot refresh pairing failed"); return 160 + rc; }
     rc = TestInvalidRefreshRecovery();
     if (rc != 0) { Console.WriteLine("host-probe: invalid refresh catalog recovery failed"); return 180 + rc; }
+    rc = TestCatalogErrorRefreshFailures();
+    if (rc != 0) { Console.WriteLine("host-probe: failed catalog refresh error recovery failed"); return 1000 + rc; }
+    rc = TestOversizedRefreshRecoversFailedCatalog();
+    if (rc != 0) { Console.WriteLine("host-probe: failed catalog oversized refresh recovery failed"); return 1100 + rc; }
+    rc = TestCatalogRetryFailureAndOverlap();
+    if (rc != 0) { Console.WriteLine("host-probe: failed catalog retry failure/overlap failed"); return 1200 + rc; }
     rc = TestSuccessfulRefreshPair();
     if (rc != 0) { Console.WriteLine("host-probe: successful refresh pair failed"); return 200 + rc; }
     rc = TestOperationStatusAcrossCatalog();
