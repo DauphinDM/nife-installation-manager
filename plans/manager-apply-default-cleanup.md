@@ -141,6 +141,40 @@ python3 tests/manager.py --nife-dir /home/snobbledev/src/nife --build-dir /home/
   update.`) if the marker changed to non-blank or was swapped; rebuilt Windows
   manager/setup, reran Wine `tests/windows_manager.py` (passed), helper fixture
   integration/full `tests/manager.py` (passed) and Linux helper tests (passed).
+- Conductor review follow-up verified: rebuilt Linux helper (`nifeinstall`) and
+  Windows manager/setup; `python3 tests/installation_manager_linux.py --lib build-helper/share/nife/native/linux-x64/libnifeinstall.so`
+  passed including no-cleanup guard and delayed-download marker-change race;
+  `NIFE_REPO=/home/snobbledev/src/nife python3 tests/windows_manager.py --manager dist/windows/NifeInstallationManager.exe --setup dist/windows/NifeInstallationManagerSetup.exe`
+  passed including oversized/directory/reparse/locked marker failures,
+  becoming-directory race, and Wine-enforced registry ACL post-cleanup commit
+  rollback; full `python3 tests/manager.py --nife-dir /home/snobbledev/src/nife --build-dir /home/snobbledev/src/nife/build --helper-build-dir /tmp/opencode/manager-apply-cleanup/build-helper`
+  passed (`manager: PASS`; GUI runtime skipped without isolated Xvfb display).
+
+## Conductor review follow-up
+
+1. Windows Apply marker re-inspection now has explicit `Error` and `Unsafe`
+   failure branches (`Cannot read default marker...`/`Default marker is too
+   large.`/`Unsafe default compiler destination.`), so locked, oversized,
+   directory, reparse, or unreadable markers roll back the version publish and
+   staged entries. Tests cover oversized, directory, reparse, locked and a
+   marker changed to a directory during update.
+2. Linux Apply reclassifies `.default` inside the publish callback before
+   marker-loss cleanup: missing/blank within cap proceeds; non-blank fails
+   `Default marker changed during update.`; unsafe or unreadable/oversized
+   fails closed. A delayed-download test mutates the marker to a non-blank
+   default during Apply and asserts rollback/preservation.
+3. Linux `clearOwnedDefaultLinks` now stages root backups in their own
+   `Stage(root)` and relinquishes that path on retention failure instead of
+   clearing `rootStaged` while the backup remains under the caller's staging
+   tree (removes `retainRootEntry`).
+4. Linux no-cleanup coverage added for a fresh library-only install and a
+   modify whose old release lacked `compiler` while root/user links exist:
+   marker, links, inode/mtime, and foreign targets stay untouched.
+5. Windows post-cleanup commit failure test added using a small test helper
+   that denies `HKCU\Environment` `KEY_SET_VALUE` via Wine-enforced registry
+   DACL, forcing `ensure_path_registry` failure after owned compiler cleanup;
+   asserts version tree, compiler bytes/inode/mtime, marker absence, and
+   staging cleanup, then confirms retry succeeds after unlock.
 
 ## Assumptions and limits
 
@@ -150,8 +184,13 @@ python3 tests/manager.py --nife-dir /home/snobbledev/src/nife --build-dir /home/
   Windows and resolved target path/owned user link on Linux. Foreign/unknown
   entries are preserved for manual cleanup.
 - Windows verification stays under Wine; native Windows runtime not exercised.
-- Rollback failure is exercised during cleanup (permission-denied move); a
-  separate fault injection after successful cleanup (for example registry
-  update failure) is not covered by a Wine test, though it restores through the
-  same `Transaction` move records.
+- Rollback failure is exercised during cleanup (permission-denied move) and
+  after successful cleanup (Wine-enforced registry DACL making path registry
+  update fail). Linux root-link retention-failure path is implemented by
+  relinquishing its own `Stage(root)` backup path; a deterministic race test
+  forcing restore and retention failure is not included.
+- Linux marker classification treats non-regular markers (including symlink
+  and directory), unreadable files, and markers over 64 KiB as fail-closed at
+  the Apply cleanup callback; snapshot/uninstall readMarker behavior is
+  unchanged.
 - Do not push or touch the original checkout; commit on task branch.

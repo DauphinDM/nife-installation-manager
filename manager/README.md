@@ -199,10 +199,13 @@ State/gating rules:
   that release or its owned root link. Foreign/different/directory/reparse
   entries, links to other releases, external paths, and marker naming another
   default are preserved; missing/blank markers stay absent/blank, new installs
-  and revisions without compiler skip cleanup, marker state and identity are
-  revalidated immediately before cleanup (changes fail closed with
-  `Default marker changed during update.`), and rollback restores the
-  version tree, links/compiler entry, and staging on failure. When `.default` is missing,
+  and revisions without compiler skip cleanup, marker state/identity and
+  Linux marker classification are revalidated immediately before cleanup
+  (non-blank changes, unreadable/locked, oversized, directory, or reparse
+  markers fail closed with `Default marker changed during update.`,
+  `Cannot read default marker...`, `Default marker is too large.`, or
+  `Unsafe default compiler destination.`), and rollback restores the version
+  tree, links or compiler entry, and staging on failure. When `.default` is missing,
   empty/whitespace-only, or unreadable, uninstall clears only owned default
   artifacts pointing at the removed
   release: on Linux the root `bin/nifec` symlink only when its target chain

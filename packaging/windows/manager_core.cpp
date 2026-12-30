@@ -2650,7 +2650,13 @@ static bool apply(const Manager& manager, const Release& release,
             if (!regular_file_identity(marker, info) || !same_file_identity(info, marker_info.info))
                 return fail(error, L"Default marker changed during update.");
             if (!tx.removeOwnedDefaultCompiler(root, backup)) return false;
-        } else if (marker_info.state == MarkerState::NonBlank) {
+        } else if (marker_info.state == MarkerState::Error) {
+            return fail(error, marker_info.error.empty()
+                                   ? std::wstring(L"Cannot read default marker.")
+                                   : marker_info.error);
+        } else if (marker_info.state == MarkerState::Unsafe) {
+            return fail(error, L"Unsafe default compiler destination.");
+        } else {
             return fail(error, L"Default marker changed during update.");
         }
     }

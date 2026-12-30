@@ -20,6 +20,17 @@ DIST = REPO / "dist/windows"
 ROOT = r"C:\Nife Test"
 TITLE = "Nife Installation Manager"
 
+PAUSE_DOWNLOAD = {"suffix": None, "started": threading.Event(), "release": threading.Event()}
+
+
+class FixtureHandler(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        suffix = PAUSE_DOWNLOAD["suffix"]
+        if suffix and self.path.endswith(suffix):
+            PAUSE_DOWNLOAD["started"].set()
+            PAUSE_DOWNLOAD["release"].wait(timeout=15)
+        super().do_GET()
+
 
 def fixtures(site, base):
     catalog = json.loads((NIFE_REPO / "lib/catalog.json").read_text())
@@ -450,7 +461,17 @@ def empty_marker_checks(cli, drive, env, cwd):
         stop_file_hold(proc)
 
 
-def apply_cleanup_checks(cli, drive, run):
+def apply_cleanup_checks(cli, drive, run, env, cwd, manager):
+    link_helper = drive / "NifeApplyReparseHelper.exe"
+    hold_helper = drive / "NifeApplyHoldHelper.exe"
+    registry_helper = drive / "NifeApplyRegistryHelper.exe"
+    subprocess.run(["x86_64-w64-mingw32-g++", "-std=c++20", "-O2", "-static", "-municode",
+                    REPO / "tests/windows_manager_link.cpp", "-o", link_helper], check=True)
+    subprocess.run(["x86_64-w64-mingw32-g++", "-std=c++20", "-O2", "-static", "-municode",
+                    REPO / "tests/windows_manager_hold.cpp", "-o", hold_helper], check=True)
+    subprocess.run(["x86_64-w64-mingw32-g++", "-std=c++20", "-O2", "-static", "-municode",
+                    REPO / "tests/windows_manager_registry.cpp", "-o", registry_helper,
+                    "-ladvapi32"], check=True)
     missing_path = drive / "Nife Apply Marker Missing"
     missing_root = r"C:\Nife Apply Marker Missing"
     stable = missing_path / "1.0.0"
@@ -556,9 +577,6 @@ def apply_cleanup_checks(cli, drive, run):
     stable = reparse_path / "1.0.0"
     marker = reparse_path / ".default"
     compiler = reparse_path / "bin/nifec.exe"
-    link_helper = drive / "NifeApplyReparseHelper.exe"
-    subprocess.run(["x86_64-w64-mingw32-g++", "-std=c++20", "-O2", "-static", "-municode",
-                    REPO / "tests/windows_manager_link.cpp", "-o", link_helper], check=True)
     target = drive / "NifeApplyReparseTarget.exe"
     target.write_bytes(b"compiler-stable")
     cli("--install", reparse_root, "1.0.0", "compiler")
@@ -634,6 +652,195 @@ def apply_cleanup_checks(cli, drive, run):
     assert (stable / ".installed/lib-math").is_file()
     assert (stable / ".installed/lib-vector").is_file()
     assert_no_staging(absent_root_path)
+
+    oversized_path = drive / "Nife Apply Marker Oversized"
+    oversized_root = r"C:\Nife Apply Marker Oversized"
+    stable = oversized_path / "1.0.0"
+    marker = oversized_path / ".default"
+    compiler = oversized_path / "bin/nifec.exe"
+    cli("--install", oversized_root, "1.0.0", "compiler")
+    baseline = tree_files(stable)
+    compiler_stat = compiler.stat()
+    oversized = b" " * 65537
+    marker.write_bytes(oversized)
+    marker_stat = marker.stat()
+    cli("--install", oversized_root, "1.0.0", "lib-math", expected=1,
+        stderr_contains="Default marker is too large")
+    assert marker.read_bytes() == oversized
+    current_marker = marker.stat()
+    assert current_marker.st_ino == marker_stat.st_ino
+    assert current_marker.st_mtime_ns == marker_stat.st_mtime_ns
+    assert tree_files(stable) == baseline
+    assert compiler.read_bytes() == b"compiler-stable"
+    current = compiler.stat()
+    assert current.st_ino == compiler_stat.st_ino
+    assert current.st_mtime_ns == compiler_stat.st_mtime_ns
+    assert_no_staging(oversized_path)
+
+    directory_marker_path = drive / "Nife Apply Marker Directory"
+    directory_marker_root = r"C:\Nife Apply Marker Directory"
+    stable = directory_marker_path / "1.0.0"
+    marker = directory_marker_path / ".default"
+    compiler = directory_marker_path / "bin/nifec.exe"
+    cli("--install", directory_marker_root, "1.0.0", "compiler")
+    baseline = tree_files(stable)
+    compiler_stat = compiler.stat()
+    marker.unlink()
+    marker.mkdir()
+    (marker / "keep").write_bytes(b"keep")
+    marker_stat = marker.stat()
+    cli("--install", directory_marker_root, "1.0.0", "lib-math", expected=1,
+        stderr_contains="Unsafe default compiler destination")
+    assert marker.is_dir() and (marker / "keep").read_bytes() == b"keep"
+    current_marker = marker.stat()
+    assert current_marker.st_ino == marker_stat.st_ino
+    assert current_marker.st_mtime_ns == marker_stat.st_mtime_ns
+    assert tree_files(stable) == baseline
+    assert compiler.read_bytes() == b"compiler-stable"
+    current = compiler.stat()
+    assert current.st_ino == compiler_stat.st_ino
+    assert current.st_mtime_ns == compiler_stat.st_mtime_ns
+    assert_no_staging(directory_marker_path)
+
+    reparse_marker_path = drive / "Nife Apply Marker Reparse"
+    reparse_marker_root = r"C:\Nife Apply Marker Reparse"
+    stable = reparse_marker_path / "1.0.0"
+    marker = reparse_marker_path / ".default"
+    compiler = reparse_marker_path / "bin/nifec.exe"
+    cli("--install", reparse_marker_root, "1.0.0", "compiler")
+    baseline = tree_files(stable)
+    compiler_stat = compiler.stat()
+    marker_target = drive / "NifeApplyMarkerTarget.txt"
+    marker_target.write_bytes(b" \r\n")
+    marker_target_win = r"C:\NifeApplyMarkerTarget.txt"
+    marker.unlink()
+    run(link_helper, r"C:\Nife Apply Marker Reparse\.default", marker_target_win)
+    run(link_helper, "--check", r"C:\Nife Apply Marker Reparse\.default", marker_target_win)
+    cli("--install", reparse_marker_root, "1.0.0", "lib-math", expected=1,
+        stderr_contains="Unsafe default compiler destination")
+    run(link_helper, "--check", r"C:\Nife Apply Marker Reparse\.default", marker_target_win)
+    assert marker_target.read_bytes() == b" \r\n"
+    assert tree_files(stable) == baseline
+    assert compiler.read_bytes() == b"compiler-stable"
+    current = compiler.stat()
+    assert current.st_ino == compiler_stat.st_ino
+    assert current.st_mtime_ns == compiler_stat.st_mtime_ns
+    assert_no_staging(reparse_marker_path)
+
+    locked_marker_path = drive / "Nife Apply Marker Locked"
+    locked_marker_root = r"C:\Nife Apply Marker Locked"
+    stable = locked_marker_path / "1.0.0"
+    marker = locked_marker_path / ".default"
+    compiler = locked_marker_path / "bin/nifec.exe"
+    cli("--install", locked_marker_root, "1.0.0", "compiler")
+    baseline = tree_files(stable)
+    compiler_stat = compiler.stat()
+    marker.write_bytes(b" \t\r\n")
+    marker_stat = marker.stat()
+    proc = start_file_hold(hold_helper, locked_marker_root + "\\.default", env, cwd)
+    try:
+        cli("--install", locked_marker_root, "1.0.0", "lib-math", expected=1,
+            stderr_contains="Cannot read default marker")
+        assert marker.read_bytes() == b" \t\r\n"
+        current_marker = marker.stat()
+        assert current_marker.st_ino == marker_stat.st_ino
+        assert current_marker.st_mtime_ns == marker_stat.st_mtime_ns
+        assert tree_files(stable) == baseline
+        assert compiler.read_bytes() == b"compiler-stable"
+        current = compiler.stat()
+        assert current.st_ino == compiler_stat.st_ino
+        assert current.st_mtime_ns == compiler_stat.st_mtime_ns
+        assert_no_staging(locked_marker_path)
+    finally:
+        stop_file_hold(proc)
+
+    race_path = drive / "Nife Apply Marker Race"
+    race_root = r"C:\Nife Apply Marker Race"
+    stable = race_path / "1.0.0"
+    marker = race_path / ".default"
+    compiler = race_path / "bin/nifec.exe"
+    cli("--install", race_root, "1.0.0", "compiler")
+    baseline = tree_files(stable)
+    compiler_stat = compiler.stat()
+    marker.unlink()
+    PAUSE_DOWNLOAD["suffix"] = "/nife-1.0.0-windows-x64.zip"
+    PAUSE_DOWNLOAD["started"].clear()
+    PAUSE_DOWNLOAD["release"].clear()
+    proc = None
+    try:
+        proc = subprocess.Popen(["wine", str(manager), "--install", race_root, "1.0.0", "lib-math"],
+                                env=env, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, errors="replace")
+        try:
+            assert PAUSE_DOWNLOAD["started"].wait(timeout=10)
+            marker.mkdir()
+            (marker / "keep").write_bytes(b"keep")
+        finally:
+            PAUSE_DOWNLOAD["release"].set()
+        stdout, stderr = proc.communicate(timeout=90)
+    finally:
+        PAUSE_DOWNLOAD["suffix"] = None
+        PAUSE_DOWNLOAD["release"].set()
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=10)
+    assert proc.returncode == 1, (proc.returncode, stdout, stderr)
+    assert "Unsafe default compiler destination" in stderr, stderr
+    assert marker.is_dir() and (marker / "keep").read_bytes() == b"keep"
+    assert tree_files(stable) == baseline
+    assert compiler.read_bytes() == b"compiler-stable"
+    current = compiler.stat()
+    assert current.st_ino == compiler_stat.st_ino
+    assert current.st_mtime_ns == compiler_stat.st_mtime_ns
+    assert_no_staging(race_path)
+
+    registry_path = drive / "Nife Apply Registry Rollback"
+    registry_root = r"C:\Nife Apply Registry Rollback"
+    stable = registry_path / "1.0.0"
+    marker = registry_path / ".default"
+    compiler = registry_path / "bin/nifec.exe"
+    cli("--install", registry_root, "1.0.0", "compiler")
+    baseline = tree_files(stable)
+    marker.unlink()
+    compiler_stat = compiler.stat()
+    registry_proc = subprocess.Popen(["wine", str(registry_helper), "--lock-hold"],
+                                     env=env, cwd=cwd, stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                     text=True)
+    try:
+        line = registry_proc.stdout.readline().strip()
+        assert line == "locked", (line, registry_proc.stderr.read())
+        cli("--install", registry_root, "1.0.0", "lib-math", expected=1,
+            stderr_contains="Cannot open HKCU\\Environment")
+    finally:
+        try:
+            registry_proc.stdin.write("\n")
+            registry_proc.stdin.flush()
+        except (BrokenPipeError, OSError):
+            pass
+        try:
+            registry_proc.stdin.close()
+        except (BrokenPipeError, OSError):
+            pass
+        returncode = registry_proc.wait(timeout=30)
+        registry_error = registry_proc.stderr.read()
+        registry_proc.stdout.close()
+        registry_proc.stderr.close()
+    assert returncode == 0, f"registry helper exited {returncode}: {registry_error!r}"
+    assert tree_files(stable) == baseline
+    assert not marker.exists()
+    assert compiler.read_bytes() == b"compiler-stable"
+    current = compiler.stat()
+    assert current.st_ino == compiler_stat.st_ino
+    assert current.st_mtime_ns == compiler_stat.st_mtime_ns
+    assert_no_staging(registry_path)
+    cli("--install", registry_root, "1.0.0", "lib-math")
+    assert not marker.exists()
+    assert not compiler.exists()
+    assert not (stable / "bin/nifec.exe").exists()
+    assert not (stable / ".installed/compiler").exists()
+    assert (stable / ".installed/lib-math").is_file()
+    assert_no_staging(registry_path)
 
     if os.geteuid() != 0:
         rollback_path = drive / "Nife Apply Rollback"
@@ -1000,7 +1207,7 @@ def main():
         prefix = Path(tmp) / "wine"
         drive = prefix / "drive_c"
         site = Path(tmp) / "site"
-        handler = partial(SimpleHTTPRequestHandler, directory=site)
+        handler = partial(FixtureHandler, directory=site)
         with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
             base = f"http://127.0.0.1:{server.server_port}"
             fixtures(site, base)
@@ -1020,7 +1227,7 @@ def main():
                 uninstall_checks(cli, drive, run)
                 heal_checks(cli, drive, run)
                 empty_marker_checks(cli, drive, env, tmp)
-                apply_cleanup_checks(cli, drive, run)
+                apply_cleanup_checks(cli, drive, run, env, tmp, manager)
                 worker_checks(run, manager, drive)
                 for machine in (False, True):
                     setup_checks(run, setup, manager, drive, machine)

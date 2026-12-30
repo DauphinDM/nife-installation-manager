@@ -350,6 +350,32 @@ string readMarker(const fs::path &path) {
     return value;
 }
 
+void requireMissingOrBlankMarker(const fs::path &root) {
+    auto marker = root / ".default";
+    std::error_code error;
+    auto status = fs::symlink_status(marker, error);
+    if (error) {
+        if (error == std::errc::no_such_file_or_directory ||
+            error == std::errc::not_a_directory)
+            return;
+        throw std::runtime_error("Cannot inspect default marker: " + error.message());
+    }
+    if (status.type() == fs::file_type::not_found || status.type() == fs::file_type::none) return;
+    check(status.type() == fs::file_type::regular, "Unsafe default compiler destination.");
+    std::ifstream in(marker, std::ios::binary);
+    check(in.good(), "Cannot read default marker.");
+    string content;
+    std::array<char, 4096> buffer;
+    while (in) {
+        in.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+        content.append(buffer.data(), static_cast<size_t>(in.gcount()));
+        check(content.size() <= 65536, "Default marker is too large.");
+    }
+    check(!in.bad(), "Cannot read default marker.");
+    check(content.find_first_not_of(" \t\r\n\f\v") == string::npos,
+          "Default marker changed during update.");
+}
+
 Names installed(const fs::path &version) {
     Names ids;
     if (!directory(version) || !directory(version / ".installed")) return ids;
@@ -733,28 +759,13 @@ bool restoreEntry(const fs::path &from, const fs::path &to) {
     return renameat2(AT_FDCWD, from.c_str(), AT_FDCWD, to.c_str(), RENAME_NOREPLACE) == 0;
 }
 
-string retainRootEntry(const fs::path &root, const fs::path &backup) {
-    try {
-        Stage rescue(root);
-        auto destination = rescue.path / "entry";
-        if (renameat2(AT_FDCWD, backup.c_str(), AT_FDCWD, destination.c_str(), RENAME_NOREPLACE) != 0)
-            return {};
-        auto retained = rescue.path;
-        rescue.path.clear();
-        return retained.string();
-    } catch (...) {
-        return {};
-    }
-}
-
-void clearOwnedDefaultLinks(const fs::path &root, const fs::path &version, const fs::path &stage) {
+void clearOwnedDefaultLinks(const fs::path &root, const fs::path &version) {
     auto link = root / "bin/nifec";
     auto user = home() / ".local/bin/nifec";
     auto removed = root / version;
-    auto rootBackup = stage / "owned-nifec";
+    std::unique_ptr<Stage> rootLocal, local;
+    fs::path rootBackup, userBackup;
     bool rootStaged = false, rootOwned = false;
-    std::unique_ptr<Stage> local;
-    fs::path userBackup;
     bool userStaged = false;
     auto rollback = [&]() {
         bool restored = true;
@@ -769,14 +780,18 @@ void clearOwnedDefaultLinks(const fs::path &root, const fs::path &version, const
         return restored;
     };
     try {
-        if (directory(root / "bin") && moveEntry(link, rootBackup)) {
-            rootStaged = true;
-            rootOwned = movedSymlinkOwned(rootBackup, link, removed, link, false, false);
-            if (!rootOwned) {
-                if (!restoreEntry(rootBackup, link))
-                    throw std::system_error(errno, std::generic_category(),
-                                            "Cannot restore " + link.string());
-                rootStaged = false;
+        if (directory(root / "bin")) {
+            rootLocal = std::make_unique<Stage>(root);
+            rootBackup = rootLocal->path / "owned-nifec";
+            if (moveEntry(link, rootBackup)) {
+                rootStaged = true;
+                rootOwned = movedSymlinkOwned(rootBackup, link, removed, link, false, false);
+                if (!rootOwned) {
+                    if (!restoreEntry(rootBackup, link))
+                        throw std::system_error(errno, std::generic_category(),
+                                                "Cannot restore " + link.string());
+                    rootStaged = false;
+                }
             }
         }
         std::error_code error;
@@ -809,12 +824,10 @@ void clearOwnedDefaultLinks(const fs::path &root, const fs::path &version, const
             local->path.clear();
             userStaged = false;
         }
-        if (rootStaged) {
-            auto path = retainRootEntry(root, rootBackup);
-            if (!path.empty()) {
-                if (!retained.empty()) retained += ", ";
-                retained += path;
-            }
+        if (rootStaged && rootLocal) {
+            if (!retained.empty()) retained += ", ";
+            retained += rootLocal->path.string();
+            rootLocal->path.clear();
             rootStaged = false;
         }
         if (!restored) {
@@ -923,7 +936,7 @@ struct Manager {
                 if (active) {
                     clearDefault(root, stage.path);
                 } else if (activeVersion.empty()) {
-                    clearOwnedDefaultLinks(root, version, stage.path);
+                    clearOwnedDefaultLinks(root, version);
                 }
             });
             progress("done", 1, 1, "Removed " + version);
@@ -964,7 +977,8 @@ struct Manager {
                     clearDefault(root, stage.path);
                 } else if (activeVersion.empty() && existing.contains("compiler") &&
                            !wanted.contains("compiler")) {
-                    clearOwnedDefaultLinks(root, version, stage.path);
+                    requireMissingOrBlankMarker(root);
+                    clearOwnedDefaultLinks(root, version);
                 } else if (wanted.contains("compiler") && (active || activeVersion.empty())) {
                     setDefault(root, version);
                 }

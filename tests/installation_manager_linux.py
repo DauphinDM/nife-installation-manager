@@ -22,6 +22,17 @@ CATALOG = [
     {"name": "Math", "group": "Math", "description": "Math", "requires": []},
 ]
 
+PAUSE_DOWNLOAD = {"suffix": None, "started": threading.Event(), "release": threading.Event()}
+
+
+class FixtureHandler(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        suffix = PAUSE_DOWNLOAD["suffix"]
+        if suffix and self.path.endswith(suffix):
+            PAUSE_DOWNLOAD["started"].set()
+            PAUSE_DOWNLOAD["release"].wait(timeout=10)
+        super().do_GET()
+
 
 def archive(prefix, content, bad_path=None, kind=tarfile.REGTYPE):
     buffer = io.BytesIO()
@@ -902,6 +913,52 @@ def exercise_apply_marker_loss(lib, home):
         finally:
             manager.destroy(manager.handle)
 
+        no_cleanup_root = extra_home / "data/apply-no-cleanup"
+        user_bin.unlink(missing_ok=True)
+        manager = Manager(lib, root=no_cleanup_root)
+        try:
+            request = manager.request
+            stable = no_cleanup_root / STABLE
+            marker = no_cleanup_root / ".default"
+            default = no_cleanup_root / "bin/nifec"
+            default.parent.mkdir(parents=True)
+            default.symlink_to(stable / "bin/nifec")
+            user_bin.parent.mkdir(parents=True, exist_ok=True)
+            user_bin.symlink_to(default)
+            default_stat = default.lstat()
+            user_stat = user_bin.lstat()
+            snapshot = request("install", STABLE, components=["lib-math"])
+            assert snapshot["defaultVersion"] == ""
+            assert not marker.exists()
+            assert not (stable / "bin/nifec").exists()
+            assert default.is_symlink() and os.readlink(default) == str(stable / "bin/nifec")
+            current = default.lstat()
+            assert current.st_ino == default_stat.st_ino
+            assert current.st_mtime_ns == default_stat.st_mtime_ns
+            assert user_bin.is_symlink() and os.readlink(user_bin) == str(default)
+            current = user_bin.lstat()
+            assert current.st_ino == user_stat.st_ino
+            assert current.st_mtime_ns == user_stat.st_mtime_ns
+            assert not list(no_cleanup_root.glob(".nife-*"))
+            assert not list(user_bin.parent.glob(".nife-*"))
+            snapshot = request("install", STABLE, components=["lib-vector"])
+            assert snapshot["defaultVersion"] == ""
+            assert not marker.exists()
+            assert (stable / ".installed/lib-math").is_file()
+            assert (stable / ".installed/lib-vector").is_file()
+            assert default.is_symlink() and os.readlink(default) == str(stable / "bin/nifec")
+            current = default.lstat()
+            assert current.st_ino == default_stat.st_ino
+            assert current.st_mtime_ns == default_stat.st_mtime_ns
+            assert user_bin.is_symlink() and os.readlink(user_bin) == str(default)
+            current = user_bin.lstat()
+            assert current.st_ino == user_stat.st_ino
+            assert current.st_mtime_ns == user_stat.st_mtime_ns
+            assert not list(no_cleanup_root.glob(".nife-*"))
+            assert not list(user_bin.parent.glob(".nife-*"))
+        finally:
+            manager.destroy(manager.handle)
+
         user_file_root = extra_home / "data/apply-foreign-user"
         user_bin.unlink(missing_ok=True)
         manager = Manager(lib, root=user_file_root)
@@ -923,6 +980,56 @@ def exercise_apply_marker_loss(lib, home):
             assert not list(user_file_root.glob(".nife-*"))
             assert not list(user_bin.parent.glob(".nife-*"))
         finally:
+            manager.destroy(manager.handle)
+
+        race_root = extra_home / "data/apply-marker-race"
+        user_bin.unlink(missing_ok=True)
+        manager = Manager(lib, root=race_root)
+        try:
+            request = manager.request
+            stable = race_root / STABLE
+            compiler = stable / "bin/nifec"
+            default = race_root / "bin/nifec"
+            marker = race_root / ".default"
+            request("install", STABLE, components=["compiler"])
+            marker.unlink()
+            baseline = {str(path.relative_to(stable)): path.read_bytes()
+                        for path in stable.rglob("*") if path.is_file()}
+            PAUSE_DOWNLOAD["suffix"] = f"/v{STABLE}/nife-{STABLE}-linux-x64.tar.gz"
+            PAUSE_DOWNLOAD["started"].clear()
+            PAUSE_DOWNLOAD["release"].clear()
+            result = {}
+
+            def run_apply():
+                try:
+                    result["error"] = request("install", STABLE, fail=True, components=["lib-math"])
+                except BaseException as exc:
+                    result["exception"] = repr(exc)
+
+            worker = threading.Thread(target=run_apply)
+            worker.start()
+            try:
+                assert PAUSE_DOWNLOAD["started"].wait(timeout=5)
+                marker.write_text("nightly\n")
+            finally:
+                PAUSE_DOWNLOAD["release"].set()
+            worker.join(timeout=15)
+            assert not worker.is_alive()
+            PAUSE_DOWNLOAD["suffix"] = None
+            assert "error" in result, result
+            assert "Default marker changed during update" in result["error"], result
+            assert marker.read_text() == "nightly\n"
+            assert compiler.read_bytes() == STABLE.encode()
+            assert (stable / ".installed/compiler").is_file()
+            assert {str(path.relative_to(stable)): path.read_bytes()
+                    for path in stable.rglob("*") if path.is_file()} == baseline
+            assert default.is_symlink() and default.samefile(compiler)
+            assert user_bin.is_symlink() and user_bin.samefile(compiler)
+            assert not list(race_root.glob(".nife-*"))
+            assert not list(user_bin.parent.glob(".nife-*"))
+        finally:
+            PAUSE_DOWNLOAD["suffix"] = None
+            PAUSE_DOWNLOAD["release"].set()
             manager.destroy(manager.handle)
 
         if os.geteuid() != 0:
@@ -992,7 +1099,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         home, web = Path(tmp) / "home", Path(tmp) / "web"
         home.mkdir()
-        handler = partial(SimpleHTTPRequestHandler, directory=str(web))
+        handler = partial(FixtureHandler, directory=str(web))
         with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
             base = f"http://127.0.0.1:{server.server_port}"
             asset = fixtures(web, base)
