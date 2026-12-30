@@ -834,6 +834,15 @@ private void FailRefreshResponse(u64 host, u64 helper, ref MC.State s, str banne
     RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
 }
 
+private void FailOperationSnapshot(u64 host, ref MC.State s, str bannerText,
+                                   in buffer releasesDoc, in buffer snapshotDoc, in buffer catalogDoc,
+                                   ref buffer cmd, ref buffer token, ref buffer decoded) {
+    ShowBannerStatic(host, ref s, bannerText, ref cmd, ref token);
+    SetStatusStatic(host, "Could not read installed versions", ref cmd, ref token);
+    s.StatusLocked = true;
+    RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
+}
+
 private void FinishIdleStatus(u64 host, in MC.State s, ref buffer cmd, ref buffer token) {
     if (!MC.HasPending(s) && !s.StatusLocked) {
         SendUpdateStatic(host, "status-text", "Ready", ref cmd, ref token);
@@ -1050,21 +1059,22 @@ private void HandleHelperMessage(u64 host, u64 helper, ref MC.State s, in buffer
         RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
     } else {
         if (!MC.SnapshotResponseValid(in msg, msgLength)) {
-            ShowBannerStatic(host, ref s, "Installed versions response was invalid", ref cmd, ref token);
-            s.StatusLocked = true;
-            RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
+            FailOperationSnapshot(host, ref s, "Installed versions response was invalid",
+                                  in releasesDoc, in snapshotDoc, in catalogDoc,
+                                  ref cmd, ref token, ref decoded);
             return;
         }
         if (!Buffer.Copy(in msg, 0, ref snapshotDoc, 0, msgLength)) {
-            ShowBannerStatic(host, ref s, "Installed versions response was too large", ref cmd, ref token);
-            s.StatusLocked = true;
+            FailOperationSnapshot(host, ref s, "Installed versions response was too large",
+                                  in releasesDoc, in snapshotDoc, in catalogDoc,
+                                  ref cmd, ref token, ref decoded);
             return;
         }
         s.SnapshotLen = msgLength;
         if (!MC.ApplySnapshot(ref s, in snapshotDoc, in releasesDoc)) {
-            ShowBannerStatic(host, ref s, "Installed versions response was invalid", ref cmd, ref token);
-            s.StatusLocked = true;
-            RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
+            FailOperationSnapshot(host, ref s, "Installed versions response was invalid",
+                                  in releasesDoc, in snapshotDoc, in catalogDoc,
+                                  ref cmd, ref token, ref decoded);
             return;
         }
         HideBanner(host, ref s, ref cmd);

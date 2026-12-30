@@ -109,7 +109,11 @@ State/gating rules:
   later successful refresh or release selection clears the error. Invalid,
   oversized, or apply-failed catalog responses also set status
   `Could not load components`. Operation success messages stay pinned with the
-  old banner hidden across their catalog reload.
+  old banner hidden across their catalog reload. An invalid, oversized, or
+  apply-failed snapshot response after an operation keeps the prior snapshot,
+  root, and catalog, sets the error banner and status `Could not read installed
+  versions`, hides progress, and re-enables actions without reloading the
+  catalog.
 - `install` requires a ready catalog and at least one selected component; its
   label is `Apply changes` when the selected release is installed.
 - `repair`, `uninstall`, and `set-default` are hidden unless the selected release
