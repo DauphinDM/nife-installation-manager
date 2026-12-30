@@ -959,24 +959,27 @@ private void HandleHelperMessage(u64 host, u64 helper, ref MC.State s, in buffer
     if (kind == MC.PendingSnapshot) {
         if (!MC.SnapshotResponseValid(in msg, msgLength)) {
             ShowBannerStatic(host, ref s, "Installed versions response was invalid", ref cmd, ref token);
+            SetStatusStatic(host, "Could not read installed versions", ref cmd, ref token);
             s.StatusLocked = true;
             RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
             return;
         }
         if (!Buffer.Copy(in msg, 0, ref snapshotDoc, 0, msgLength)) {
             ShowBannerStatic(host, ref s, "Installed versions response was too large", ref cmd, ref token);
+            SetStatusStatic(host, "Could not read installed versions", ref cmd, ref token);
             s.StatusLocked = true;
             return;
         }
         s.SnapshotLen = msgLength;
-        s.StatusLocked = false;
         if (!MC.ApplySnapshot(ref s, in snapshotDoc, in releasesDoc)) {
             ShowBannerStatic(host, ref s, "Installed versions response was invalid", ref cmd, ref token);
+            SetStatusStatic(host, "Could not read installed versions", ref cmd, ref token);
             s.StatusLocked = true;
             RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
             return;
         }
-        HideBanner(host, ref s, ref cmd);
+        if (s.StatusLocked && MC.HasPendingKind(s, MC.PendingRefresh)) { s.StatusLocked = false; }
+        if (!s.StatusLocked) { HideBanner(host, ref s, ref cmd); }
         MaybeRequestCatalog(host, helper, ref s, in releasesDoc, ref requestBuf, ref cmd, ref token);
         RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
         FinishIdleStatus(host, s, ref cmd, ref token);
@@ -995,7 +998,6 @@ private void HandleHelperMessage(u64 host, u64 helper, ref MC.State s, in buffer
             return;
         }
         s.ReleasesLen = msgLength;
-        s.StatusLocked = false;
         if (!MC.ApplyReleases(ref s, in releasesDoc, in snapshotDoc)) {
             FailRefreshResponse(host, helper, ref s, "Releases response was invalid",
                                 in releasesDoc, in snapshotDoc, in catalogDoc,
@@ -1005,7 +1007,8 @@ private void HandleHelperMessage(u64 host, u64 helper, ref MC.State s, in buffer
         if (previousSelectionLength > 0) {
             MC.SelectReleaseByIdBytes(ref s, in releasesDoc, in decoded, previousSelectionLength);
         }
-        HideBanner(host, ref s, ref cmd);
+        if (s.StatusLocked && MC.HasPendingKind(s, MC.PendingSnapshot)) { s.StatusLocked = false; }
+        if (!s.StatusLocked) { HideBanner(host, ref s, ref cmd); }
         MaybeRequestCatalog(host, helper, ref s, in releasesDoc, ref requestBuf, ref cmd, ref token);
         RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
         FinishIdleStatus(host, s, ref cmd, ref token);
@@ -1035,7 +1038,7 @@ private void HandleHelperMessage(u64 host, u64 helper, ref MC.State s, in buffer
             RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
             return;
         }
-        HideBanner(host, ref s, ref cmd);
+        if (!s.StatusLocked) { HideBanner(host, ref s, ref cmd); }
         RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
         FinishIdleStatus(host, s, ref cmd, ref token);
     } else if (kind == MC.PendingOpenFolder) {

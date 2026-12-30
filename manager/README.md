@@ -102,6 +102,11 @@ State/gating rules:
 - Catalog loading waits while a refresh is pending, ignores a catalog response
   for a different selected slot, and reloads the catalog after a failed or
   malformed/oversized refresh response so component gating recovers.
+- A failed or malformed snapshot/refresh response keeps its error banner and
+  error status pinned across the paired response and catalog recovery; the
+  catalog reload only restores component gating, while a later successful
+  refresh or release selection clears the error. Operation success messages
+  stay pinned with the old banner hidden across their catalog reload.
 - `install` requires a ready catalog and at least one selected component; its
   label is `Apply changes` when the selected release is installed.
 - `repair`, `uninstall`, and `set-default` are hidden unless the selected release
