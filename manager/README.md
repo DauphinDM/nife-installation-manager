@@ -120,11 +120,14 @@ State/gating rules:
   missing `description` send `detail` as an empty string, so reused component
   rows clear stale descriptions. A non-string `description` is rejected as an
   invalid catalog response.
-- Catalog loading waits while a refresh is pending, ignores a catalog response
-  for a different selected slot, and reloads the catalog after a failed or
-  malformed/oversized refresh response so component gating recovers even when
-  the previous catalog attempt failed; a failed refresh keeps its pinned error
-  banner and status across that catalog retry and success.
+- Catalog loading waits while a refresh or snapshot request is pending, ignores
+  a catalog response for a different selected slot, and reloads the catalog
+  after a failed or malformed/oversized refresh response or refresh-pair
+  snapshot failure once the pair settles, so component gating recovers even when
+  the previous catalog attempt failed. The retry uses the selected release,
+  avoids overlapping or duplicate catalog requests, and keeps a failed
+  snapshot/refresh error banner and status pinned across catalog retry and
+  success.
 - A failed or malformed snapshot/refresh response keeps its error banner and
   error status pinned across refresh progress events, the paired response, and
   catalog recovery; the catalog reload only restores component gating, while a
