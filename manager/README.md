@@ -190,7 +190,17 @@ State/gating rules:
   staging, and unrelated user paths are not clobbered.
   Uninstall of the default clears `.default` and compiler links while leaving
   other compiler releases installed and non-default; removing `compiler` from
-  the default release also clears it. When `.default` is missing,
+  the default release also clears it. Apply/modify that removes `compiler`
+  from an installed release while `.default` is missing or
+  empty/whitespace-only also clears only owned default artifacts using the
+  same conservative rules: Windows moves `<root>/bin/nifec.exe` into staging
+  and keeps it removed only when its regular non-reparse bytes match the old
+  release compiler; Linux resolves and removes only root/user links targeting
+  that release or its owned root link. Foreign/different/directory/reparse
+  entries, links to other releases, external paths, and marker naming another
+  default are preserved; missing/blank markers stay absent/blank, new installs
+  and revisions without compiler skip cleanup, and rollback restores the
+  version tree, links/compiler entry, and staging on failure. When `.default` is missing,
   empty/whitespace-only, or unreadable, uninstall clears only owned default
   artifacts pointing at the removed
   release: on Linux the root `bin/nifec` symlink only when its target chain

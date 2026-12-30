@@ -2605,6 +2605,10 @@ static bool apply(const Manager& manager, const Release& release,
     const bool replacing = path_exists(version);
     if (replacing && !managed(version))
         return fail(error, L"Refusing to replace an unmanaged folder: " + version);
+    const auto old_compiler = join_path(version, L"bin\\nifec.exe");
+    const bool had_compiler = replacing &&
+        path_is_file(join_path(version, L".installed\\compiler")) &&
+        !reparse(old_compiler) && path_is_file(old_compiler);
     if (repair) {
         if (!managed(version)) return fail(error, L"Version is not installed.");
         if (!enumerate(join_path(version, L".installed"), false, desired, error)) return false;
@@ -2631,9 +2635,19 @@ static bool apply(const Manager& manager, const Release& release,
     emit_progress(progress, operation, L"install", 200, kProgressTotal,
                   L"Installing " + release.id);
     const auto current = manager.defaultVersion();
-    if (!tx.replace(version, stage)) return false;
+    bool marker_missing_or_blank = false;
+    {
+        MarkerInspection marker_info = inspect_marker(join_path(root, L".default"));
+        marker_missing_or_blank = marker_info.state == MarkerState::Missing ||
+                                  marker_info.state == MarkerState::Blank;
+    }
+    std::wstring backup;
+    if (!tx.replace(version, stage, &backup)) return false;
     if (current == release.id || (current.empty() && selected.count(L"compiler"))) {
         if (!tx.updateDefault(root, selected.count(L"compiler") ? release.id : L"")) return false;
+    } else if (current.empty() && marker_missing_or_blank && replacing && had_compiler &&
+               !selected.count(L"compiler")) {
+        if (!tx.removeOwnedDefaultCompiler(root, backup)) return false;
     }
     if (!tx.commit(ensure_path_registry(root, error))) return false;
     emit_progress(progress, operation, L"done", kProgressTotal, kProgressTotal,

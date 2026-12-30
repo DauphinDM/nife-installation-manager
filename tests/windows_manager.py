@@ -450,6 +450,222 @@ def empty_marker_checks(cli, drive, env, cwd):
         stop_file_hold(proc)
 
 
+def apply_cleanup_checks(cli, drive, run):
+    missing_path = drive / "Nife Apply Marker Missing"
+    missing_root = r"C:\Nife Apply Marker Missing"
+    stable = missing_path / "1.0.0"
+    marker = missing_path / ".default"
+    compiler = missing_path / "bin/nifec.exe"
+    cli("--install", missing_root, "1.0.0", "compiler,lib-vector")
+    assert marker.read_text().strip() == "1.0.0"
+    assert_compiler_installed(stable)
+    marker.unlink()
+    cli("--install", missing_root, "1.0.0", "lib-math")
+    assert not marker.exists()
+    assert not compiler.exists() and not compiler.is_dir()
+    assert not (stable / "bin/nifec.exe").exists()
+    assert not (stable / ".installed/compiler").exists()
+    assert (stable / ".installed/lib-math").is_file()
+    assert "1.0.0 (default)" not in cli("--status", missing_root)
+    assert_no_staging(missing_path)
+    cli("--install", missing_root, "nightly", "compiler")
+    assert marker.read_text().strip() == "nightly"
+    assert compiler.read_bytes() == b"compiler-nightly"
+    assert (missing_path / "nightly/.installed/compiler").is_file()
+    assert "nightly (default)" in cli("--status", missing_root)
+    assert_no_staging(missing_path)
+
+    for label, blank in (("Empty", b""), ("Whitespace", b" \t\r\n")):
+        name = "Nife Apply Blank " + label
+        root_path = drive / name
+        root = "C:\\" + name
+        stable = root_path / "1.0.0"
+        marker = root_path / ".default"
+        compiler = root_path / "bin/nifec.exe"
+        cli("--install", root, "1.0.0", "compiler")
+        assert_compiler_installed(stable)
+        marker.write_bytes(blank)
+        cli("--install", root, "1.0.0", "lib-math")
+        assert marker.read_bytes() == blank
+        assert not compiler.exists() and not compiler.is_dir()
+        assert not (stable / "bin/nifec.exe").exists()
+        assert not (stable / ".installed/compiler").exists()
+        assert (stable / ".installed/lib-math").is_file()
+        assert "1.0.0 (default)" not in cli("--status", root)
+        assert_no_staging(root_path)
+        cli("--install", root, "nightly", "compiler")
+        assert marker.read_text().strip() == "nightly"
+        assert compiler.read_bytes() == b"compiler-nightly"
+        assert "nightly (default)" in cli("--status", root)
+        assert_no_staging(root_path)
+
+    owned_path = drive / "Nife Apply Owned"
+    owned_root = r"C:\Nife Apply Owned"
+    stable = owned_path / "1.0.0"
+    marker = owned_path / ".default"
+    compiler = owned_path / "bin/nifec.exe"
+    cli("--install", owned_root, "1.0.0", "compiler")
+    assert marker.read_text().strip() == "1.0.0"
+    cli("--install", owned_root, "1.0.0", "lib-math")
+    assert not marker.exists()
+    assert not compiler.exists()
+    assert not (stable / "bin/nifec.exe").exists()
+    assert (stable / ".installed/lib-math").is_file()
+    assert_no_staging(owned_path)
+
+    foreign_path = drive / "Nife Apply Foreign"
+    foreign_root = r"C:\Nife Apply Foreign"
+    stable = foreign_path / "1.0.0"
+    marker = foreign_path / ".default"
+    compiler = foreign_path / "bin/nifec.exe"
+    cli("--install", foreign_root, "1.0.0", "compiler,lib-vector")
+    marker.unlink()
+    foreign = b"foreign-compiler"
+    compiler.write_bytes(foreign)
+    before = compiler.stat()
+    cli("--install", foreign_root, "1.0.0", "lib-math")
+    assert not marker.exists()
+    assert compiler.read_bytes() == foreign
+    current = compiler.stat()
+    assert current.st_ino == before.st_ino
+    assert current.st_mtime_ns == before.st_mtime_ns
+    assert not (stable / "bin/nifec.exe").exists()
+    assert not (stable / ".installed/compiler").exists()
+    assert (stable / ".installed/lib-math").is_file()
+    assert_no_staging(foreign_path)
+
+    directory_path = drive / "Nife Apply Directory"
+    directory_root = r"C:\Nife Apply Directory"
+    stable = directory_path / "1.0.0"
+    marker = directory_path / ".default"
+    compiler = directory_path / "bin/nifec.exe"
+    cli("--install", directory_root, "1.0.0", "compiler")
+    marker.unlink()
+    compiler.unlink()
+    compiler.mkdir()
+    (compiler / "keep").write_bytes(b"keep")
+    cli("--install", directory_root, "1.0.0", "lib-math")
+    assert not marker.exists()
+    assert compiler.is_dir() and (compiler / "keep").read_bytes() == b"keep"
+    assert not (stable / "bin/nifec.exe").exists()
+    assert (stable / ".installed/lib-math").is_file()
+    assert_no_staging(directory_path)
+
+    reparse_path = drive / "Nife Apply Reparse"
+    reparse_root = r"C:\Nife Apply Reparse"
+    stable = reparse_path / "1.0.0"
+    marker = reparse_path / ".default"
+    compiler = reparse_path / "bin/nifec.exe"
+    link_helper = drive / "NifeApplyReparseHelper.exe"
+    subprocess.run(["x86_64-w64-mingw32-g++", "-std=c++20", "-O2", "-static", "-municode",
+                    REPO / "tests/windows_manager_link.cpp", "-o", link_helper], check=True)
+    target = drive / "NifeApplyReparseTarget.exe"
+    target.write_bytes(b"compiler-stable")
+    cli("--install", reparse_root, "1.0.0", "compiler")
+    marker.unlink()
+    compiler.unlink()
+    run(link_helper, r"C:\Nife Apply Reparse\bin\nifec.exe",
+        r"C:\NifeApplyReparseTarget.exe")
+    run(link_helper, "--check", r"C:\Nife Apply Reparse\bin\nifec.exe",
+        r"C:\NifeApplyReparseTarget.exe")
+    entries = sorted(path.name for path in compiler.parent.iterdir())
+    cli("--install", reparse_root, "1.0.0", "lib-math")
+    assert not marker.exists()
+    run(link_helper, "--check", r"C:\Nife Apply Reparse\bin\nifec.exe",
+        r"C:\NifeApplyReparseTarget.exe")
+    assert sorted(path.name for path in compiler.parent.iterdir()) == entries
+    assert target.read_bytes() == b"compiler-stable"
+    assert not (stable / "bin/nifec.exe").exists()
+    assert (stable / ".installed/lib-math").is_file()
+    assert_no_staging(reparse_path)
+
+    other_path = drive / "Nife Apply Other Default"
+    other_root = r"C:\Nife Apply Other Default"
+    stable = other_path / "1.0.0"
+    nightly = other_path / "nightly"
+    marker = other_path / ".default"
+    compiler = other_path / "bin/nifec.exe"
+    cli("--install", other_root, "1.0.0", "compiler")
+    cli("--install", other_root, "nightly", "compiler")
+    cli("--default", other_root, "nightly")
+    marker.unlink()
+    cli("--install", other_root, "1.0.0", "lib-math")
+    assert not marker.exists()
+    assert not (stable / "bin/nifec.exe").exists()
+    assert compiler.read_bytes() == b"compiler-nightly"
+    assert (nightly / "bin/nifec.exe").read_bytes() == b"compiler-nightly"
+    status = cli("--status", other_root)
+    assert "nightly" in status
+    assert "1.0.0 (default)" not in status
+    assert_no_staging(other_path)
+
+    named_path = drive / "Nife Apply Named Other"
+    named_root = r"C:\Nife Apply Named Other"
+    stable = named_path / "1.0.0"
+    nightly = named_path / "nightly"
+    marker = named_path / ".default"
+    compiler = named_path / "bin/nifec.exe"
+    cli("--install", named_root, "1.0.0", "compiler")
+    cli("--install", named_root, "nightly", "compiler")
+    cli("--default", named_root, "nightly")
+    cli("--install", named_root, "1.0.0", "lib-math")
+    assert marker.read_text().strip() == "nightly"
+    assert not (stable / "bin/nifec.exe").exists()
+    assert compiler.read_bytes() == b"compiler-nightly"
+    assert (nightly / "bin/nifec.exe").read_bytes() == b"compiler-nightly"
+    assert "nightly (default)" in cli("--status", named_root)
+    assert_no_staging(named_path)
+
+    absent_root_path = drive / "Nife Apply No Cleanup"
+    absent_root = r"C:\Nife Apply No Cleanup"
+    stable = absent_root_path / "1.0.0"
+    marker = absent_root_path / ".default"
+    compiler = absent_root_path / "bin/nifec.exe"
+    compiler.parent.mkdir(parents=True)
+    compiler.write_bytes(b"compiler-stable")
+    before = compiler.stat()
+    cli("--install", absent_root, "1.0.0", "lib-math")
+    cli("--install", absent_root, "1.0.0", "lib-vector")
+    assert not marker.exists()
+    assert compiler.read_bytes() == b"compiler-stable"
+    current = compiler.stat()
+    assert current.st_ino == before.st_ino
+    assert current.st_mtime_ns == before.st_mtime_ns
+    assert (stable / ".installed/lib-math").is_file()
+    assert (stable / ".installed/lib-vector").is_file()
+    assert_no_staging(absent_root_path)
+
+    if os.geteuid() != 0:
+        rollback_path = drive / "Nife Apply Rollback"
+        rollback_root = r"C:\Nife Apply Rollback"
+        stable = rollback_path / "1.0.0"
+        marker = rollback_path / ".default"
+        compiler = rollback_path / "bin/nifec.exe"
+        cli("--install", rollback_root, "1.0.0", "compiler")
+        baseline = tree_files(stable)
+        marker.unlink()
+        before = compiler.stat()
+        mode = compiler.parent.stat().st_mode
+        compiler.parent.chmod(0o555)
+        try:
+            cli("--install", rollback_root, "1.0.0", "lib-math", expected=1,
+                stderr_contains="Cannot move")
+        finally:
+            compiler.parent.chmod(mode)
+        assert tree_files(stable) == baseline
+        assert not marker.exists()
+        assert compiler.read_bytes() == b"compiler-stable"
+        current = compiler.stat()
+        assert current.st_ino == before.st_ino
+        assert current.st_mtime_ns == before.st_mtime_ns
+        assert_no_staging(rollback_path)
+        cli("--install", rollback_root, "1.0.0", "lib-math")
+        assert not marker.exists()
+        assert not compiler.exists()
+        assert (stable / ".installed/lib-math").is_file()
+        assert_no_staging(rollback_path)
+
+
 def lifecycle(cli, drive, cli_root=ROOT):
     root = drive / "Nife Test"
     stable = root / "1.0.0"
@@ -804,6 +1020,7 @@ def main():
                 uninstall_checks(cli, drive, run)
                 heal_checks(cli, drive, run)
                 empty_marker_checks(cli, drive, env, tmp)
+                apply_cleanup_checks(cli, drive, run)
                 worker_checks(run, manager, drive)
                 for machine in (False, True):
                     setup_checks(run, setup, manager, drive, machine)

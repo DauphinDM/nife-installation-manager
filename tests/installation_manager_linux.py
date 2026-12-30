@@ -748,6 +748,243 @@ def exercise_uninstall_marker_loss(lib, home):
                 os.environ[key] = value
 
 
+def exercise_apply_marker_loss(lib, home):
+    extra_home = home.parent / "apply-home"
+    extra_home.mkdir()
+    saved = {key: os.environ.get(key) for key in ("HOME", "XDG_DATA_HOME")}
+    os.environ.update(HOME=str(extra_home), XDG_DATA_HOME=str(extra_home / "data"))
+    user_bin = extra_home / ".local/bin/nifec"
+    try:
+        absent_root = extra_home / "data/apply-absent"
+        user_bin.unlink(missing_ok=True)
+        manager = Manager(lib, root=absent_root)
+        try:
+            request = manager.request
+            stable = absent_root / STABLE
+            compiler = stable / "bin/nifec"
+            default = absent_root / "bin/nifec"
+            snapshot = request("install", STABLE, components=["compiler", "lib-vector"])
+            assert snapshot["defaultVersion"] == STABLE
+            assert default.is_symlink() and default.samefile(compiler)
+            assert user_bin.is_symlink() and user_bin.samefile(compiler)
+            (absent_root / ".default").unlink()
+            snapshot = request("install", STABLE, components=["lib-vector"])
+            assert snapshot["defaultVersion"] == ""
+            installed = {item["id"]: item for item in snapshot["installed"]}
+            assert installed[STABLE]["components"] == ["lib-math", "lib-vector"]
+            assert installed[STABLE]["isDefault"] is False
+            assert not (stable / "bin/nifec").exists()
+            assert not (absent_root / ".default").exists()
+            assert not default.exists() and not default.is_symlink()
+            assert not user_bin.exists() and not user_bin.is_symlink()
+            assert (stable / "share/nife/lib/Vector.nife").is_file()
+            assert not list(absent_root.glob(".nife-*"))
+            assert not list(user_bin.parent.glob(".nife-*"))
+            snapshot = request("install", "nightly", components=["compiler"])
+            nightly_compiler = absent_root / "nightly/bin/nifec"
+            assert snapshot["defaultVersion"] == "nightly"
+            assert (absent_root / ".default").read_text().strip() == "nightly"
+            assert default.is_symlink() and default.samefile(nightly_compiler)
+            assert user_bin.is_symlink() and user_bin.samefile(nightly_compiler)
+            assert nightly_compiler.read_bytes() == b"nightly"
+        finally:
+            manager.destroy(manager.handle)
+
+        for label, blank in (("Empty", b""), ("Whitespace", b" \t\r\n")):
+            blank_root = extra_home / f"data/apply-blank-{label.lower()}"
+            user_bin.unlink(missing_ok=True)
+            manager = Manager(lib, root=blank_root)
+            try:
+                request = manager.request
+                stable = blank_root / STABLE
+                default = blank_root / "bin/nifec"
+                marker = blank_root / ".default"
+                request("install", STABLE, components=["compiler"])
+                marker.write_bytes(blank)
+                snapshot = request("install", STABLE, components=["lib-math"])
+                assert snapshot["defaultVersion"] == ""
+                assert marker.read_bytes() == blank
+                assert not (stable / "bin/nifec").exists()
+                assert not default.exists() and not default.is_symlink()
+                assert not user_bin.exists() and not user_bin.is_symlink()
+                assert not list(blank_root.glob(".nife-*"))
+                assert not list(user_bin.parent.glob(".nife-*"))
+                snapshot = request("install", "nightly", components=["compiler"])
+                nightly_compiler = blank_root / "nightly/bin/nifec"
+                assert snapshot["defaultVersion"] == "nightly"
+                assert marker.read_text().strip() == "nightly"
+                assert default.is_symlink() and default.samefile(nightly_compiler)
+                assert user_bin.is_symlink() and user_bin.samefile(nightly_compiler)
+            finally:
+                manager.destroy(manager.handle)
+
+        other_root = extra_home / "data/apply-other-release"
+        user_bin.unlink(missing_ok=True)
+        manager = Manager(lib, root=other_root)
+        try:
+            request = manager.request
+            stable = other_root / STABLE
+            default = other_root / "bin/nifec"
+            marker = other_root / ".default"
+            request("install", STABLE, components=["compiler"])
+            request("install", "nightly", components=["compiler"])
+            request("set_default", "nightly")
+            nightly_compiler = other_root / "nightly/bin/nifec"
+            marker.unlink()
+            snapshot = request("install", STABLE, components=["lib-math"])
+            assert snapshot["defaultVersion"] == ""
+            assert not marker.exists()
+            assert not (stable / "bin/nifec").exists()
+            assert default.is_symlink() and default.samefile(nightly_compiler)
+            assert user_bin.is_symlink() and user_bin.samefile(nightly_compiler)
+            assert not list(other_root.glob(".nife-*"))
+            assert not list(user_bin.parent.glob(".nife-*"))
+
+            request("install", STABLE, components=["compiler"])
+            request("set_default", "nightly")
+            snapshot = request("install", STABLE, components=["lib-math"])
+            assert snapshot["defaultVersion"] == "nightly"
+            assert marker.read_text().strip() == "nightly"
+            assert not (stable / "bin/nifec").exists()
+            assert default.is_symlink() and default.samefile(nightly_compiler)
+            assert user_bin.is_symlink() and user_bin.samefile(nightly_compiler)
+        finally:
+            manager.destroy(manager.handle)
+
+        external = extra_home / "external-compiler"
+        external.write_bytes(b"external")
+        foreign_root = extra_home / "data/apply-foreign"
+        user_bin.unlink(missing_ok=True)
+        manager = Manager(lib, root=foreign_root)
+        try:
+            request = manager.request
+            stable = foreign_root / STABLE
+            default = foreign_root / "bin/nifec"
+            marker = foreign_root / ".default"
+            request("install", STABLE, components=["compiler"])
+            marker.unlink()
+            default.unlink()
+            default.symlink_to(external)
+            user_bin.unlink()
+            user_bin.symlink_to(external)
+            snapshot = request("install", STABLE, components=["lib-math"])
+            assert snapshot["defaultVersion"] == ""
+            assert not marker.exists()
+            assert not (stable / "bin/nifec").exists()
+            assert default.is_symlink() and default.samefile(external)
+            assert user_bin.is_symlink() and user_bin.samefile(external)
+            assert external.read_bytes() == b"external"
+            assert not list(foreign_root.glob(".nife-*"))
+            assert not list(user_bin.parent.glob(".nife-*"))
+        finally:
+            manager.destroy(manager.handle)
+
+        foreign_file_root = extra_home / "data/apply-foreign-file"
+        user_bin.unlink(missing_ok=True)
+        manager = Manager(lib, root=foreign_file_root)
+        try:
+            request = manager.request
+            stable = foreign_file_root / STABLE
+            default = foreign_file_root / "bin/nifec"
+            marker = foreign_file_root / ".default"
+            request("install", STABLE, components=["compiler"])
+            marker.unlink()
+            default.unlink()
+            default.write_bytes(b"foreign-root")
+            snapshot = request("install", STABLE, components=["lib-math"])
+            assert snapshot["defaultVersion"] == ""
+            assert not marker.exists()
+            assert not (stable / "bin/nifec").exists()
+            assert not default.is_symlink() and default.read_bytes() == b"foreign-root"
+            assert user_bin.is_symlink() and user_bin.samefile(default)
+            assert not list(foreign_file_root.glob(".nife-*"))
+            assert not list(user_bin.parent.glob(".nife-*"))
+        finally:
+            manager.destroy(manager.handle)
+
+        user_file_root = extra_home / "data/apply-foreign-user"
+        user_bin.unlink(missing_ok=True)
+        manager = Manager(lib, root=user_file_root)
+        try:
+            request = manager.request
+            stable = user_file_root / STABLE
+            default = user_file_root / "bin/nifec"
+            marker = user_file_root / ".default"
+            request("install", STABLE, components=["compiler"])
+            marker.unlink()
+            user_bin.unlink()
+            user_bin.write_bytes(b"user-owned")
+            snapshot = request("install", STABLE, components=["lib-math"])
+            assert snapshot["defaultVersion"] == ""
+            assert not marker.exists()
+            assert not (stable / "bin/nifec").exists()
+            assert not default.exists() and not default.is_symlink()
+            assert not user_bin.is_symlink() and user_bin.read_bytes() == b"user-owned"
+            assert not list(user_file_root.glob(".nife-*"))
+            assert not list(user_bin.parent.glob(".nife-*"))
+        finally:
+            manager.destroy(manager.handle)
+
+        if os.geteuid() != 0:
+            rollback_root = extra_home / "data/apply-rollback"
+            user_bin.unlink(missing_ok=True)
+            manager = Manager(lib, root=rollback_root)
+            try:
+                request = manager.request
+                stable = rollback_root / STABLE
+                compiler = stable / "bin/nifec"
+                default = rollback_root / "bin/nifec"
+                marker = rollback_root / ".default"
+                request("install", STABLE, components=["compiler"])
+                marker.unlink()
+                mode = user_bin.parent.stat().st_mode
+                user_bin.parent.chmod(0o000)
+                try:
+                    error = request("install", STABLE, fail=True, components=["lib-math"])
+                    assert "Permission denied" in error, error
+                finally:
+                    user_bin.parent.chmod(mode)
+                assert compiler.read_bytes() == STABLE.encode()
+                assert (stable / ".installed/compiler").is_file()
+                assert not marker.exists()
+                assert default.is_symlink() and default.samefile(compiler)
+                assert user_bin.is_symlink() and user_bin.samefile(compiler)
+                assert not list(rollback_root.glob(".nife-*"))
+                assert not list(user_bin.parent.glob(".nife-*"))
+
+                mode = (rollback_root / "bin").stat().st_mode
+                (rollback_root / "bin").chmod(0o555)
+                try:
+                    error = request("install", STABLE, fail=True, components=["lib-math"])
+                    assert "Permission denied" in error, error
+                finally:
+                    (rollback_root / "bin").chmod(mode)
+                assert compiler.read_bytes() == STABLE.encode()
+                assert (stable / ".installed/compiler").is_file()
+                assert not marker.exists()
+                assert default.is_symlink() and default.samefile(compiler)
+                assert user_bin.is_symlink() and user_bin.samefile(compiler)
+                assert not list(rollback_root.glob(".nife-*"))
+                assert not list(user_bin.parent.glob(".nife-*"))
+
+                snapshot = request("install", STABLE, components=["lib-math"])
+                assert snapshot["defaultVersion"] == ""
+                assert not marker.exists()
+                assert not (stable / "bin/nifec").exists()
+                assert not default.exists() and not default.is_symlink()
+                assert not user_bin.exists() and not user_bin.is_symlink()
+                assert not list(rollback_root.glob(".nife-*"))
+                assert not list(user_bin.parent.glob(".nife-*"))
+            finally:
+                manager.destroy(manager.handle)
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--lib", type=Path, required=True)
@@ -773,6 +1010,7 @@ def main():
                     manager.destroy(manager.handle)
                 exercise_defaults(args.lib, home)
                 exercise_uninstall_marker_loss(args.lib, home)
+                exercise_apply_marker_loss(args.lib, home)
             finally:
                 server.shutdown()
                 thread.join()
