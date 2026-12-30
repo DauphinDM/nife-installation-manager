@@ -74,7 +74,9 @@ def lifecycle(cli, drive, cli_root=ROOT):
     listing = cli("--list")
     assert "1.0.0" in listing and "nightly" in listing, listing
     cli("--install", cli_root, "1.0.0", "compiler,lib-vector")
-    assert "1.0.0" in cli("--status", cli_root)
+    assert "1.0.0 (default)" in cli("--status", cli_root)
+    assert (root / ".default").read_text().strip() == "1.0.0"
+    assert (root / "bin/nifec.exe").read_bytes() == b"compiler-stable"
     for name in ("Math", "Vector"):
         assert (markers / ("lib-" + name.lower())).is_file()
         assert (libs / (name + ".nife")).read_text() == name * 500

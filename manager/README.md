@@ -74,7 +74,7 @@ theme="dark" name="nife-installation-manager">`.
 | `install` | `install` | Primary button; label `Install`/`Apply changes`; sends `install` with selected component ids. |
 | `repair` | `repair` | Sends `repair` for the selected installed release. |
 | `uninstall` | `uninstall` | Two-click confirmation (`Click again to uninstall`, resets after ~4 s or another action); sends `uninstall`. |
-| `set-default` | `set-default` | Sends `set_default` when the installed release has the compiler; hidden for installed releases without the compiler or the current default. |
+| `set-default` | `set-default` | Sends `set_default` when the installed release has the compiler; hidden for installed releases without the compiler or the current default. First compiler installs are auto-selected as default on both platforms when no `.default` exists. |
 | `open-folder` | `open-folder` | Sends `open_folder` for the install root. |
 | `banner-dismiss` | `dismiss-banner` | Hides the error banner. |
 
@@ -141,6 +141,13 @@ State/gating rules:
   is installed; `set-default` is also hidden for the current default and for
   installed releases without the compiler. `progress` is shown only while an
   operation runs.
+- Both helpers auto-select the first release that includes `compiler` as default
+  when no `.default` exists; library-only installs never create a default.
+  Explicit `set_default` is idempotent. Default publishing is transactional with
+  the version publish: an unrelated `<root>/bin/nifec` conflict or other default
+  failure rolls back the installed version. Uninstall of the default clears
+  `.default` and compiler links while leaving other compiler releases installed
+  and non-default; removing `compiler` from the default release also clears it.
 - Two-click uninstall confirmation resets after ~4 seconds or on another valid
   action: refresh, release selection (including the already-selected card),
   select-all, component toggle, component filter input, install, repair,

@@ -77,7 +77,7 @@ def fixtures(web, base):
 
 
 class Manager:
-    def __init__(self, path):
+    def __init__(self, path, root=None):
         lib = c.CDLL(str(path.resolve()))
         handle, integer = c.c_uint64, c.c_int32
         for name, result, args in [
@@ -92,7 +92,7 @@ class Manager:
             fn.restype, fn.argtypes = result, args
             setattr(self, name, fn)
         assert self.abi_version() == 1
-        self.handle = self.create(None)
+        self.handle = self.create(str(root).encode() if root is not None else None)
         assert self.handle
         self.seq = 0
 
@@ -158,13 +158,22 @@ def exercise(request, home, asset):
     assert components["lib-vector"]["group"] == "Geometry"
     assert components["lib-math"]["group"] == "Math"
     request("set_default", STABLE, fail=True)
-    request("install", STABLE, components=["compiler", "lib-vector"])
+    snapshot = request("install", STABLE, components=["compiler", "lib-vector"])
+    assert snapshot["defaultVersion"] == STABLE, snapshot
+    installed = {item["id"]: item for item in snapshot["installed"]}
+    assert installed[STABLE]["isDefault"] is True, installed
+    assert (root / ".default").read_text().strip() == STABLE
     assert {p.name for p in markers.iterdir()} == {"compiler", "lib-vector", "lib-math"}
     assert (libs / "Math.nife").is_file() and (libs / "Vector.nife").is_file()
     assert not (stable / "share/nife/examples/demo.nife").exists()
     assert os.access(compiler, os.X_OK)
-    assert request("set_default", STABLE)["defaultVersion"] == STABLE
     assert default.is_symlink() and default.samefile(compiler) and user_bin.samefile(compiler)
+    snapshot = request("set_default", STABLE)
+    assert snapshot["defaultVersion"] == STABLE
+    installed = {item["id"]: item for item in snapshot["installed"]}
+    assert installed[STABLE]["isDefault"] is True
+    assert (root / ".default").read_text().strip() == STABLE
+    assert default.samefile(compiler) and user_bin.samefile(compiler)
     if os.geteuid() != 0:
         for command, blocked in [("uninstall", stable), ("install", default.parent),
                                  ("uninstall", user_bin.parent), ("install", user_bin.parent)]:
@@ -234,9 +243,99 @@ def exercise(request, home, asset):
         "compiler", "libraries", "examples", "docs"
     ], legacy["components"]
     assert legacy["legacy"] and "libraries" in {item["id"] for item in legacy["components"]}
-    request("install", LEGACY, components=["compiler", "libraries"])
+    snapshot = request("install", LEGACY, components=["compiler", "libraries"])
+    assert snapshot["defaultVersion"] == LEGACY, snapshot
+    legacy_compiler = root / LEGACY / "bin/nifec"
+    assert default.samefile(legacy_compiler) and user_bin.samefile(legacy_compiler)
     assert (root / LEGACY / "share/nife/lib/Math.nife").is_file()
-    request("uninstall", LEGACY)
+    snapshot = request("uninstall", LEGACY)
+    assert not snapshot["defaultVersion"] and not snapshot["installed"]
+    assert not (root / ".default").exists() and not default.is_symlink()
+    assert not user_bin.exists() and not user_bin.is_symlink()
+
+
+def exercise_defaults(lib, home):
+    extra_home = home.parent / "extra-home"
+    extra_home.mkdir()
+    saved = {key: os.environ.get(key) for key in ("HOME", "XDG_DATA_HOME")}
+    os.environ.update(HOME=str(extra_home), XDG_DATA_HOME=str(extra_home / "data"))
+    user_bin = extra_home / ".local/bin/nifec"
+    try:
+        lib_root = extra_home / "data/lib-only"
+        manager = Manager(lib, root=lib_root)
+        try:
+            snapshot = manager.request("install", STABLE, components=["lib-math"])
+            assert snapshot["defaultVersion"] == ""
+            assert all(not item["isDefault"] for item in snapshot["installed"])
+            assert (lib_root / STABLE / ".installed/lib-math").is_file()
+            assert not (lib_root / ".default").exists()
+            assert not (lib_root / "bin").exists()
+            assert not user_bin.exists() and not user_bin.is_symlink()
+        finally:
+            manager.destroy(manager.handle)
+
+        conflict_root = extra_home / "data/conflict"
+        (conflict_root / "bin").mkdir(parents=True)
+        foreign = conflict_root / "bin/nifec"
+        foreign.write_bytes(b"foreign")
+        manager = Manager(lib, root=conflict_root)
+        try:
+            error = manager.request("install", STABLE, components=["compiler", "lib-vector"], fail=True)
+            assert "unrelated compiler" in error.lower(), error
+            snapshot = manager.request("snapshot")
+            assert snapshot["defaultVersion"] == "" and not snapshot["installed"]
+            assert not (conflict_root / STABLE).exists()
+            assert not (conflict_root / ".default").exists()
+            assert foreign.read_bytes() == b"foreign"
+            assert not user_bin.exists() and not user_bin.is_symlink()
+        finally:
+            manager.destroy(manager.handle)
+
+        flow_root = extra_home / "data/default-flow"
+        manager = Manager(lib, root=flow_root)
+        try:
+            request = manager.request
+            snapshot = request("install", STABLE, components=["compiler", "lib-vector"])
+            assert snapshot["defaultVersion"] == STABLE
+            compiler = flow_root / STABLE / "bin/nifec"
+            default = flow_root / "bin/nifec"
+            assert default.samefile(compiler) and user_bin.samefile(compiler)
+            snapshot = request("install", STABLE, components=["lib-math"])
+            installed = {item["id"]: item for item in snapshot["installed"]}
+            assert snapshot["defaultVersion"] == ""
+            assert "compiler" not in installed[STABLE]["components"]
+            assert installed[STABLE]["isDefault"] is False
+            assert not (flow_root / ".default").exists()
+            assert not default.is_symlink()
+            assert not user_bin.exists() and not user_bin.is_symlink()
+            snapshot = request("install", STABLE, components=["compiler"])
+            assert snapshot["defaultVersion"] == STABLE
+            installed = {item["id"]: item for item in snapshot["installed"]}
+            assert installed[STABLE]["isDefault"] is True
+            assert default.samefile(compiler) and user_bin.samefile(compiler)
+            snapshot = request("install", "nightly", components=["compiler"])
+            installed = {item["id"]: item for item in snapshot["installed"]}
+            assert snapshot["defaultVersion"] == STABLE
+            assert installed["nightly"]["isDefault"] is False
+            snapshot = request("set_default", "nightly")
+            assert snapshot["defaultVersion"] == "nightly"
+            snapshot = request("uninstall", "nightly")
+            installed = {item["id"]: item for item in snapshot["installed"]}
+            assert snapshot["defaultVersion"] == ""
+            assert STABLE in installed and installed[STABLE]["isDefault"] is False
+            assert not (flow_root / "nightly").exists()
+            assert not (flow_root / ".default").exists()
+            assert not default.is_symlink()
+            assert not user_bin.exists() and not user_bin.is_symlink()
+            assert compiler.read_bytes() == STABLE.encode()
+        finally:
+            manager.destroy(manager.handle)
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
 
 
 def main():
@@ -262,6 +361,7 @@ def main():
                     exercise(manager.request, home, asset)
                 finally:
                     manager.destroy(manager.handle)
+                exercise_defaults(args.lib, home)
             finally:
                 server.shutdown()
                 thread.join()

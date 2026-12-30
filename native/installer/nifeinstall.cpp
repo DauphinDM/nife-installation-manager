@@ -12,9 +12,11 @@
 #include <condition_variable>
 #include <cstring>
 #include <deque>
+#include <exception>
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -521,31 +523,71 @@ void setDefault(const fs::path &root, const string &id) {
     auto tool = root / id / "bin/nifec";
     auto bin = root / "bin";
     auto link = bin / "nifec";
+    auto marker = root / ".default";
     check(installed(root / id).contains("compiler") && directory(tool.parent_path()) && regular(tool) &&
               access(tool.c_str(), X_OK) == 0, "Install or repair the compiler first");
-    fs::create_directory(bin);
-    check(directory(bin) && (!fs::exists(fs::symlink_status(link)) || pointsInto(link, root)),
+    auto binStatus = fs::symlink_status(bin);
+    check(!fs::exists(binStatus) || fs::is_directory(binStatus),
+          "Refusing to use a non-directory compiler location");
+    check(!fs::exists(fs::symlink_status(link)) || pointsInto(link, root),
           "Refusing to overwrite an unrelated compiler");
-    Stage stage(root);
-    writeFile(stage.path / "default", id + "\n");
-    fs::create_symlink(tool, stage.path / "nifec");
-    if (fs::is_symlink(link)) fs::copy_symlink(link, stage.path / "old");
-    fs::rename(stage.path / "nifec", link);
-    try {
-        fs::rename(stage.path / "default", root / ".default");
-    } catch (...) {
-        if (fs::is_symlink(stage.path / "old")) fs::rename(stage.path / "old", link);
-        else fs::remove(link);
-        throw;
-    }
+    auto markerStatus = fs::symlink_status(marker);
+    check(!fs::exists(markerStatus) || fs::is_regular_file(markerStatus),
+          "Refusing to overwrite an unsafe default marker");
+    bool hadLink = fs::is_symlink(link);
+    bool hadMarker = fs::exists(markerStatus);
     auto user = home() / ".local/bin/nifec";
-    if (user == link) return;
-    fs::create_directories(user.parent_path());
-    if (pointsInto(user, root)) {
-        Stage local(user.parent_path());
-        fs::create_symlink(link, local.path / "nifec");
-        fs::rename(local.path / "nifec", user);
-    } else if (!fs::exists(fs::symlink_status(user))) fs::create_symlink(link, user);
+    bool updateUser = user != link;
+    bool userExists = updateUser && fs::exists(fs::symlink_status(user));
+    bool userManaged = userExists && pointsInto(user, root);
+    bool userAbsent = updateUser && !userExists;
+    bool createdBin = false, linkChanged = false, markerChanged = false;
+    std::unique_ptr<Stage> stage;
+    try {
+        if (!fs::exists(binStatus)) {
+            fs::create_directory(bin);
+            createdBin = true;
+        }
+        stage = std::make_unique<Stage>(root);
+        writeFile(stage->path / "default", id + "\n");
+        fs::create_symlink(tool, stage->path / "nifec");
+        if (hadLink) fs::copy_symlink(link, stage->path / "old_link");
+        if (hadMarker) fs::copy_file(marker, stage->path / "old_default");
+        std::unique_ptr<Stage> local;
+        if (userManaged || userAbsent) {
+            fs::create_directories(user.parent_path());
+            local = std::make_unique<Stage>(user.parent_path());
+            fs::create_symlink(link, local->path / "nifec");
+        }
+        fs::rename(stage->path / "nifec", link);
+        linkChanged = true;
+        fs::rename(stage->path / "default", marker);
+        markerChanged = true;
+        if (local) fs::rename(local->path / "nifec", user);
+    } catch (...) {
+        std::exception_ptr failure = std::current_exception();
+        bool restored = true;
+        if (markerChanged) {
+            std::error_code error;
+            if (hadMarker) fs::rename(stage->path / "old_default", marker, error);
+            else fs::remove(marker, error);
+            if (error) restored = false;
+        }
+        if (linkChanged) {
+            std::error_code error;
+            if (hadLink) fs::rename(stage->path / "old_link", link, error);
+            else fs::remove(link, error);
+            if (error) restored = false;
+        }
+        if (restored) {
+            if (createdBin) {
+                std::error_code ignored;
+                fs::remove(bin, ignored);
+            }
+            std::rethrow_exception(failure);
+        }
+        throw std::runtime_error("Cannot restore default compiler after failure");
+    }
 }
 
 void clearDefault(const fs::path &root, const fs::path &stage) {
@@ -565,12 +607,12 @@ void clearDefault(const fs::path &root, const fs::path &stage) {
 }
 
 void publish(Stage &stage, const fs::path &from, const fs::path &to, unsigned flags,
-             const fs::path &root, bool clear) {
+             const std::function<void()> &after) {
     if (renameat2(AT_FDCWD, from.c_str(), AT_FDCWD, to.c_str(), flags))
         throw std::system_error(errno, std::generic_category(), "Cannot publish installation");
-    if (!clear) return;
+    if (!after) return;
     try {
-        clearDefault(root, stage.path);
+        after();
     } catch (...) {
         if (renameat2(AT_FDCWD, to.c_str(), AT_FDCWD, from.c_str(), flags)) {
             auto backup = std::move(stage.path);
@@ -649,14 +691,17 @@ struct Manager {
         }
         RootLock lock(root);
         auto existing = installed(target);
-        bool active = readMarker(root / ".default") == version;
+        string activeVersion = readMarker(root / ".default");
+        bool active = activeVersion == version;
         if (command == "set_default") {
             setDefault(root, version);
         } else if (command == "uninstall") {
             check(!existing.empty(), "Version not installed");
             progress("remove", 0, 1, "Removing " + version);
             Stage stage(root);
-            publish(stage, target, stage.path / "removed", RENAME_NOREPLACE, root, active);
+            publish(stage, target, stage.path / "removed", RENAME_NOREPLACE, [&] {
+                if (active) clearDefault(root, stage.path);
+            });
             progress("done", 1, 1, "Removed " + version);
         } else {
             check(command == "catalog" || command == "install" || command == "repair", "Unknown command");
@@ -690,7 +735,13 @@ struct Manager {
             for (auto &component : wanted) writeFile(tree / ".installed" / component, version + "\n");
             check(!stop, "Installation cancelled");
             auto flags = existing.empty() ? RENAME_NOREPLACE : RENAME_EXCHANGE;
-            publish(stage, tree, target, flags, root, active && !wanted.contains("compiler"));
+            publish(stage, tree, target, flags, [&] {
+                if (active && !wanted.contains("compiler")) {
+                    clearDefault(root, stage.path);
+                } else if (activeVersion.empty() && wanted.contains("compiler")) {
+                    setDefault(root, version);
+                }
+            });
             progress("done", 3, 3, "Installed " + version);
         }
         return snapshot(root);

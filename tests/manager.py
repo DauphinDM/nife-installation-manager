@@ -709,6 +709,8 @@ def check_helper_fixtures(helper: Path, work: Path) -> None:
                     expected = {"compiler", "lib-math", "lib-vector"}
                     if not expected.issubset(set(installed[mod.STABLE]["components"])):
                         raise AssertionError(f"dependencies not installed: {installed[mod.STABLE]}")
+                    if snapshot["defaultVersion"] != mod.STABLE or not installed[mod.STABLE]["isDefault"]:
+                        raise AssertionError(f"first compiler install did not set default: {snapshot}")
                     if request("set_default", mod.STABLE)["defaultVersion"] != mod.STABLE:
                         raise AssertionError("set_default did not update defaultVersion")
                     catalog = request("catalog", mod.STABLE)
