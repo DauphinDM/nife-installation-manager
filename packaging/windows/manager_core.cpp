@@ -470,6 +470,45 @@ bool read_text_file(const std::wstring& normal_path, std::wstring& out) {
     return true;
 }
 
+bool open_regular_file(const std::wstring& normal_path, HANDLE& handle) {
+    handle = CreateFileW(to_extended(normal_path).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                         OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) return false;
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (!GetFileInformationByHandle(handle, &info) ||
+        (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT |
+                                  FILE_ATTRIBUTE_DEVICE)) ||
+        GetFileType(handle) != FILE_TYPE_DISK) {
+        CloseHandle(handle);
+        handle = INVALID_HANDLE_VALUE;
+        return false;
+    }
+    return true;
+}
+
+bool files_equal(HANDLE left, HANDLE right) {
+    LARGE_INTEGER left_size{}, right_size{};
+    bool equal = GetFileSizeEx(left, &left_size) && GetFileSizeEx(right, &right_size) &&
+                 left_size.QuadPart == right_size.QuadPart;
+    std::vector<std::uint8_t> left_chunk(64u * 1024u);
+    std::vector<std::uint8_t> right_chunk(64u * 1024u);
+    while (equal) {
+        DWORD left_read = 0;
+        DWORD right_read = 0;
+        if (!ReadFile(left, left_chunk.data(), static_cast<DWORD>(left_chunk.size()),
+                      &left_read, nullptr) ||
+            !ReadFile(right, right_chunk.data(), static_cast<DWORD>(right_chunk.size()),
+                      &right_read, nullptr) ||
+            left_read != right_read ||
+            (left_read && std::memcmp(left_chunk.data(), right_chunk.data(), left_read) != 0)) {
+            equal = false;
+            break;
+        }
+        if (!left_read) break;
+    }
+    return equal;
+}
+
 bool write_text_file(const std::wstring& normal_path, const std::wstring& text,
                      std::wstring& err) {
     const std::string bytes = wide_to_utf8(text);
@@ -2122,12 +2161,41 @@ struct Transaction {
         if (reparse(bin) || reparse(exe) || reparse(marker) || path_is_dir(exe) || path_is_dir(marker))
             return fail(error, L"Unsafe default compiler destination.");
         if (id.empty()) return replace(exe) && replace(marker);
-        if (path_exists(exe) && !path_is_file(marker))
-            return fail(error, L"Refusing to overwrite an unmanaged compiler: " + exe);
         const auto version = join_path(root, id);
         const auto src = join_path(version, L"bin\\nifec.exe");
         const auto copy = join_path(temp, L"compiler");
         const auto text = join_path(temp, L"default");
+        if (path_exists(exe) && !path_is_file(marker)) {
+            if (path_exists(marker))
+                return fail(error, L"Refusing to overwrite an unmanaged compiler: " + exe);
+            if (!managed(version) || !path_is_file(join_path(version, L".installed\\compiler")) ||
+                reparse(join_path(version, L"bin")) || reparse(src) || !path_is_file(src))
+                return fail(error, L"Refusing to overwrite an unmanaged compiler: " + exe);
+            HANDLE source = INVALID_HANDLE_VALUE;
+            if (!open_regular_file(src, source))
+                return fail(error, L"Refusing to overwrite an unmanaged compiler: " + exe);
+            const bool copied = CopyFileW(to_extended(src).c_str(), to_extended(copy).c_str(), TRUE);
+            CloseHandle(source);
+            if (!copied)
+                return fail(error, L"Refusing to overwrite an unmanaged compiler: " + exe);
+            HANDLE existing = INVALID_HANDLE_VALUE;
+            HANDLE staged = INVALID_HANDLE_VALUE;
+            if (!open_regular_file(exe, existing))
+                return fail(error, L"Refusing to overwrite an unmanaged compiler: " + exe);
+            if (!open_regular_file(copy, staged)) {
+                CloseHandle(existing);
+                return fail(error, L"Refusing to overwrite an unmanaged compiler: " + exe);
+            }
+            const bool equal = files_equal(existing, staged);
+            CloseHandle(staged);
+            if (!equal) {
+                CloseHandle(existing);
+                return fail(error, L"Refusing to overwrite an unmanaged compiler: " + exe);
+            }
+            const bool ok = write_text_file(text, id + L"\n", error) && replace(marker, text);
+            CloseHandle(existing);
+            return ok;
+        }
         if (!managed(version) || !path_is_file(join_path(version, L".installed\\compiler")) ||
             reparse(join_path(version, L"bin")) || reparse(src) || !path_is_file(src))
             return fail(error, L"Install the compiler before setting this version as default.");

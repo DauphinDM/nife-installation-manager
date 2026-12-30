@@ -57,12 +57,116 @@ def fixtures(site, base):
     api.write_text(json.dumps(releases))
 
 
-def run_checked(*cmd, env, cwd, expected=0):
+def run_checked(*cmd, env, cwd, expected=0, stderr_contains=None):
     result = subprocess.run(cmd, env=env, cwd=cwd, capture_output=True,
                             text=True, errors="replace", timeout=90)
     if result.returncode != expected:
         raise AssertionError(f"{cmd}: {result.returncode}\n{result.stdout}\n{result.stderr}")
+    if stderr_contains is not None and stderr_contains not in result.stderr:
+        raise AssertionError(
+            f"{cmd}: stderr missing {stderr_contains!r}\n{result.stdout}\n{result.stderr}"
+        )
     return result.stdout
+
+
+def tree_snapshot(path):
+    return {
+        str(item.relative_to(path)): (
+            item.read_bytes() if item.is_file() else None,
+            item.lstat().st_ino,
+            item.lstat().st_mtime_ns,
+        )
+        for item in (path, *path.rglob("*"))
+    }
+
+
+def tree_files(path):
+    return {str(item.relative_to(path)): item.read_bytes()
+            for item in path.rglob("*") if item.is_file()}
+
+
+def assert_compiler_installed(stable):
+    assert (stable / ".installed/compiler").is_file()
+    assert (stable / "bin/nifec.exe").read_bytes() == b"compiler-stable"
+
+
+def assert_healed(cli, root, root_path, stable, baseline):
+    assert (root_path / ".default").read_text().strip() == "1.0.0"
+    assert (root_path / "bin/nifec.exe").read_bytes() == b"compiler-stable"
+    assert_compiler_installed(stable)
+    assert tree_files(stable) == baseline
+    assert "1.0.0 (default)" in cli("--status", root)
+
+
+def heal_checks(cli, drive):
+    match_root = drive / "Nife Heal Match"
+    root = r"C:\Nife Heal Match"
+    stable = match_root / "1.0.0"
+    marker = match_root / ".default"
+    compiler = match_root / "bin/nifec.exe"
+    cli("--install", root, "1.0.0", "compiler")
+    assert marker.read_text().strip() == "1.0.0"
+    assert compiler.read_bytes() == b"compiler-stable"
+    assert_compiler_installed(stable)
+    assert "1.0.0 (default)" in cli("--status", root)
+    baseline = tree_files(stable)
+    tree = tree_snapshot(stable)
+    compiler_stat = compiler.stat()
+    for args in (("--default", root, "1.0.0"),
+                 ("--repair", root, "1.0.0"),
+                 ("--install", root, "1.0.0", "compiler")):
+        marker.unlink()
+        assert not marker.exists()
+        if args[0] == "--default":
+            cli(*args)
+            assert tree_snapshot(stable) == tree
+        else:
+            cli(*args)
+        assert_healed(cli, root, match_root, stable, baseline)
+        current = compiler.stat()
+        assert current.st_ino == compiler_stat.st_ino
+        assert current.st_mtime_ns == compiler_stat.st_mtime_ns
+
+    foreign_root = drive / "Nife Heal Foreign"
+    root = r"C:\Nife Heal Foreign"
+    stable = foreign_root / "1.0.0"
+    marker = foreign_root / ".default"
+    compiler = foreign_root / "bin/nifec.exe"
+    cli("--install", root, "1.0.0", "compiler")
+    assert_compiler_installed(stable)
+    marker.unlink()
+    compiler.write_bytes(b"foreign-compiler")
+    tree = tree_snapshot(stable)
+    status = cli("--status", root)
+    assert "1.0.0" in status and "1.0.0 (default)" not in status
+    compiler_stat = compiler.stat()
+    for args in (("--default", root, "1.0.0"), ("--repair", root, "1.0.0")):
+        cli(*args, expected=1,
+            stderr_contains="Refusing to overwrite an unmanaged compiler")
+        assert compiler.read_bytes() == b"foreign-compiler"
+        current = compiler.stat()
+        assert current.st_ino == compiler_stat.st_ino
+        assert current.st_mtime_ns == compiler_stat.st_mtime_ns
+        assert not marker.exists()
+        assert tree_snapshot(stable) == tree
+        assert_compiler_installed(stable)
+        assert cli("--status", root) == status
+        assert not list(foreign_root.glob(".nife-manager-tmp-*"))
+
+    missing_root = drive / "Nife Heal Missing"
+    root = r"C:\Nife Heal Missing"
+    stable = missing_root / "1.0.0"
+    marker = missing_root / ".default"
+    compiler = missing_root / "bin/nifec.exe"
+    cli("--install", root, "1.0.0", "compiler")
+    assert_compiler_installed(stable)
+    baseline = tree_files(stable)
+    for args in (("--default", root, "1.0.0"), ("--repair", root, "1.0.0")):
+        marker.unlink()
+        compiler.unlink()
+        assert not marker.exists() and not compiler.exists()
+        cli(*args)
+        assert_healed(cli, root, missing_root, stable, baseline)
 
 
 def lifecycle(cli, drive, cli_root=ROOT):
@@ -228,6 +332,7 @@ def main():
                 run("wineboot", "-i")
                 cli = partial(run, manager)
                 lifecycle(cli, drive)
+                heal_checks(cli, drive)
                 worker_checks(run, manager, drive)
                 for machine in (False, True):
                     setup_checks(run, setup, manager, drive, machine)

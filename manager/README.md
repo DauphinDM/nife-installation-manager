@@ -74,7 +74,7 @@ theme="dark" name="nife-installation-manager">`.
 | `install` | `install` | Primary button; label `Install`/`Apply changes`; sends `install` with selected component ids. |
 | `repair` | `repair` | Sends `repair` for the selected installed release. |
 | `uninstall` | `uninstall` | Two-click confirmation (`Click again to uninstall`, resets after ~4 s or another action); sends `uninstall`. |
-| `set-default` | `set-default` | Sends `set_default` when the installed release has the compiler; hidden for installed releases without the compiler or the current default. First compiler installs are auto-selected as default on both platforms when no `.default` exists; Linux install/repair heals default links for the active default release. |
+| `set-default` | `set-default` | Sends `set_default` when the installed release has the compiler; hidden for installed releases without the compiler or the current default. First compiler installs are auto-selected as default on both platforms when no `.default` exists; Linux install/repair heals default links for the active default release, and Windows install/repair and set-default heal a missing `.default` when an existing compiler copy matches the target release, and restore a missing compiler copy. |
 | `open-folder` | `open-folder` | Sends `open_folder` for the install root. |
 | `banner-dismiss` | `dismiss-banner` | Hides the error banner. |
 
@@ -153,10 +153,21 @@ State/gating rules:
   default compiler wiring via `setDefault`: it restores a missing or misdirected
   managed `<root>/bin/nifec` link and an absent or root-managed
   `~/.local/bin/nifec` link, while installing another release preserves the
-  existing default. Default publishing is transactional with the version
-  publish: an unrelated `<root>/bin/nifec` conflict (fails clearly with
-  `Refusing to overwrite an unrelated compiler`) or other default failure rolls
-  back the installed version, and unrelated user paths are not clobbered.
+  existing default. On Windows, install/repair (Apply) when a missing `.default`
+  is auto-selected or the active default release is re-applied, and explicit
+  `set_default`, re-ensure `<root>/bin/nifec.exe` and `.default`: a regular
+  `.default` marker keeps the existing compiler
+  replace path, while a missing marker plus `<root>/bin/nifec.exe` is accepted only
+  when that file is a regular non-reparse file whose bytes exactly match the
+  target release's `bin/nifec.exe` (the marker is restored without rewriting
+  the copy). Different, foreign, or unreadable bytes fail with `Refusing to
+  overwrite an unmanaged compiler`, preserving the file and marker state; a
+  missing compiler copy is recreated with the marker. Default publishing is
+  transactional with the version publish: an unrelated `<root>/bin/nifec`
+  conflict (fails clearly with `Refusing to overwrite an unrelated compiler`),
+  a Windows unmanaged compiler refusal, or other default failure rolls back
+  the installed version and cleans staging, and unrelated user paths are not
+  clobbered.
   Uninstall of the default clears `.default` and compiler links while leaving
   other compiler releases installed and non-default; removing `compiler` from
   the default release also clears it.
