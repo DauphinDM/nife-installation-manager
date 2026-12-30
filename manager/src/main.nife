@@ -1221,6 +1221,7 @@ private void HandleUiMessage(u64 host, u64 helper, ref MC.State s, in buffer msg
                 FinishIdleStatus(host, s, ref cmd, ref token);
                 return;
             }
+            if (s.StatusLocked && s.StatusError) { HideBanner(host, ref s, ref cmd); }
             UnlockStatus(ref s);
             MaybeRequestCatalog(host, helper, ref s, in releasesDoc, ref requestBuf, ref cmd, ref token);
             RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);

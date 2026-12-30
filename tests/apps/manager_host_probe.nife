@@ -1291,6 +1291,82 @@ private i32 TestSameCardAfterDismissedError() {
     return 0;
 }
 
+private i32 TestDifferentCardClearsPinnedError() {
+    mut MC.State s = MC.NewState();
+    mut buffer releasesDoc = Buffer.New(65536);
+    mut buffer snapshotDoc = Buffer.New(65536);
+    mut buffer catalogDoc = Buffer.New(65536);
+    if (!LoadInitial(ref s, ref releasesDoc, ref snapshotDoc, ref catalogDoc)) { return 1; }
+    if (s.SelectedSlot != 1 || s.CatalogState != MC.CatalogReady || s.CatalogSlot != 1) { return 2; }
+    mut buffer requestBuf = Buffer.New(8192);
+    mut buffer cmd = Buffer.New(16384);
+    mut buffer token = Buffer.New(16384);
+    mut buffer decoded = Buffer.New(16384);
+    if (MC.BeginPending(ref s, MC.PendingRefresh, s.SelectedSlot, 0) != 1) { return 3; }
+    mut buffer badRefresh = Str.ToBuffer("{\"id\":1,\"ok\":true,\"data\":{\"releases\":[{\"title\":\"No id\"}]}}");
+    HandleHelperMessage(1, 1, ref s, in badRefresh, Buffer.Length(in badRefresh),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 4; }
+    if (s.CatalogState != MC.CatalogReady || s.CatalogSlot != 1 || MC.HasPending(s)) { return 5; }
+    if (!NeatLastStatusHas("Could not load releases") || !NeatLastBannerVisible()) { return 6; }
+    ResetProbes();
+    SendUiMessage(ref s, "{\"neat\":\"event\",\"event\":\"click\",\"id\":\"release-9\",\"action\":\"select-release\",\"name\":\"\",\"value\":\"\"}",
+                  ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    SendUiMessage(ref s, "{\"neat\":\"event\",\"event\":\"click\",\"id\":\"release-7\",\"action\":\"select-release\",\"name\":\"\",\"value\":\"\"}",
+                  ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 7; }
+    if (s.SelectedSlot != 1 || s.CatalogState != MC.CatalogReady || s.CatalogSlot != 1) { return 8; }
+    if (NifeCount() != 0 || NeatCount() != 0) { return 9; }
+    ResetProbes();
+    SendUiMessage(ref s, "{\"neat\":\"event\",\"event\":\"click\",\"id\":\"release-0\",\"action\":\"select-release\",\"name\":\"\",\"value\":\"\"}",
+                  ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.SelectedSlot != 0) { return 10; }
+    if (s.StatusLocked || s.StatusError || s.BannerShown) { return 11; }
+    if (NeatLastBannerVisible() || !NeatHas("\"id\":\"banner\",\"visible\":false")) { return 12; }
+    if (s.CatalogState != MC.CatalogLoading || s.CatalogSlot != 0) { return 13; }
+    if (!MC.HasPendingKind(s, MC.PendingCatalog)) { return 14; }
+    if (NifeCount() != 1 || !NifeHas("\"command\":\"catalog\"") || !NifeHas("\"version\":\"nightly\"")) { return 15; }
+    if (!NeatLastStatusHas("Loading components...")) { return 16; }
+    ResetProbes();
+    CompletePendingCatalog(ref s, "nightly", ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                           ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.CatalogState != MC.CatalogReady || s.CatalogSlot != 0) { return 17; }
+    if (s.StatusLocked || s.StatusError || s.BannerShown || MC.HasPending(s)) { return 18; }
+    if (!NeatLastStatusHas("Ready")) { return 19; }
+    if (NeatLastBannerVisible() || NeatHas("\"id\":\"banner\"")) { return 20; }
+
+    mut MC.State failState = MC.NewState();
+    mut buffer failReleasesDoc = Buffer.New(65536);
+    mut buffer failSnapshotDoc = Buffer.New(65536);
+    mut buffer failCatalogDoc = Buffer.New(65536);
+    if (!LoadInitial(ref failState, ref failReleasesDoc, ref failSnapshotDoc, ref failCatalogDoc)) { return 21; }
+    if (MC.BeginPending(ref failState, MC.PendingRefresh, failState.SelectedSlot, 0) != 1) { return 22; }
+    HandleHelperMessage(1, 1, ref failState, in badRefresh, Buffer.Length(in badRefresh),
+                        ref failReleasesDoc, ref failSnapshotDoc, ref failCatalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (!failState.StatusLocked || !failState.StatusError || !failState.BannerShown) { return 23; }
+    ResetProbes();
+    SendUiMessage(ref failState, "{\"neat\":\"event\",\"event\":\"click\",\"id\":\"release-0\",\"action\":\"select-release\",\"name\":\"\",\"value\":\"\"}",
+                  ref failReleasesDoc, ref failSnapshotDoc, ref failCatalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    if (failState.SelectedSlot != 0 || failState.BannerShown || failState.StatusError) { return 24; }
+    if (failState.CatalogState != MC.CatalogLoading || !MC.HasPendingKind(failState, MC.PendingCatalog)) { return 25; }
+    ResetProbes();
+    mut buffer badCatalog = Str.ToBuffer("{\"id\":2,\"ok\":true,\"data\":{\"version\":\"nightly\",\"legacy\":false,\"components\":[{\"name\":\"No id\"}]}}");
+    HandleHelperMessage(1, 1, ref failState, in badCatalog, Buffer.Length(in badCatalog),
+                        ref failReleasesDoc, ref failSnapshotDoc, ref failCatalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (failState.CatalogState != MC.CatalogError || failState.CatalogSlot != -1) { return 26; }
+    if (!failState.StatusLocked || !failState.StatusError || !failState.BannerShown) { return 27; }
+    if (!NeatLastBannerVisible() || !NeatHas("Components response was invalid")) { return 28; }
+    if (!NeatLastStatusHas("Could not load components")) { return 29; }
+    return 0;
+}
+
 private i32 TestCatalogMissingDescriptionClearsDetail() {
     mut MC.State s = MC.NewState();
     mut buffer releasesDoc = Buffer.New(65536);
@@ -1598,6 +1674,8 @@ public i32 Main() {
     if (rc != 0) { Console.WriteLine("host-probe: same-card pending overlap failed"); return 520 + rc; }
     rc = TestSameCardAfterDismissedError();
     if (rc != 0) { Console.WriteLine("host-probe: same-card dismissed error failed"); return 560 + rc; }
+    rc = TestDifferentCardClearsPinnedError();
+    if (rc != 0) { Console.WriteLine("host-probe: different-card pinned error failed"); return 800 + rc; }
     rc = TestCatalogMissingDescriptionClearsDetail();
     if (rc != 0) { Console.WriteLine("host-probe: missing description detail clear failed"); return 600 + rc; }
     rc = TestReleaseOverflowInitial();

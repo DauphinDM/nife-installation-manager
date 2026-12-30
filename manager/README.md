@@ -119,7 +119,12 @@ State/gating rules:
 - A failed or malformed snapshot/refresh response keeps its error banner and
   error status pinned across refresh progress events, the paired response, and
   catalog recovery; the catalog reload only restores component gating, while a
-  later successful refresh or release selection clears the error. Clicking the
+  later successful refresh or release selection clears the error. Selecting a
+  different release card clears a pinned error lock and hides its stale error
+  banner immediately while the catalog request for the new release loads, so
+  the status shows `Loading components...` without the old error; a failed
+  catalog response for the new release shows its own error banner, and invalid
+  or unavailable card clicks leave the pinned error unchanged. Clicking the
   already-selected release card clears a pinned error lock and banner and
   restores `Ready` when the catalog is healthy without sending a helper request;
   when the catalog failed or is missing for the selected release, it retries
