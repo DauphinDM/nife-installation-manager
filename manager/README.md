@@ -81,7 +81,7 @@ theme="dark" name="nife-installation-manager">`.
 | `install` | `install` | Primary button; label `Install`/`Apply changes`; sends `install` with selected component ids. |
 | `repair` | `repair` | Sends `repair` for the selected installed release. |
 | `uninstall` | `uninstall` | Two-click confirmation (`Click again to uninstall`, resets after ~4 s or another action); sends `uninstall`. |
-| `set-default` | `set-default` | Sends `set_default` when the installed release has the compiler; hidden for installed releases without the compiler or the current default. First compiler installs are auto-selected as default on both platforms when no `.default` exists; Linux install/repair heals default links for the active default release, and Windows install/repair and set-default heal a missing or regular empty/whitespace-only `.default` when an existing compiler copy matches the target release, and restore a missing compiler copy. |
+| `set-default` | `set-default` | Sends `set_default` when the installed release has the compiler; hidden for installed releases without the compiler or the current default. First compiler installs are auto-selected as default on both platforms when `.default` is absent or holds no version id; Linux install/repair heals default links for the active default release, and Windows install/repair and set-default heal a missing or regular empty/whitespace-only `.default` when an existing compiler copy matches the target release, and restore a missing compiler copy. |
 | `open-folder` | `open-folder` | Sends `open_folder` for the install root. |
 | `banner-dismiss` | `dismiss-banner` | Hides the error banner. |
 
@@ -165,12 +165,18 @@ State/gating rules:
   existing compiler replace path, while a missing marker or a regular `.default`
   whose contents are empty or whitespace-only is treated as a missing marker
   conservatively for default ownership, auto-default, repair, and explicit
-  `set_default`. In that conservative path, `<root>/bin/nifec.exe` is accepted
-  only when it is a regular non-reparse file whose bytes exactly match the
-  target release's `bin/nifec.exe`; then only `.default` is restored to
-  `<id>\n` without rewriting the existing copy. Different, foreign, or
-  unreadable bytes fail with `Refusing to overwrite an unmanaged compiler`,
-  preserving the compiler bytes, inode, mtime, marker bytes, and version tree;
+  `set_default`. Marker classification opens one regular non-reparse file handle
+  and reads its contents there: genuine `ENOENT` maps to the missing-marker
+  path, while open/read failures, locked/unreadable markers, markers larger than
+  64 KiB, or marker identity/path changes before replacement fail closed with
+  `Cannot read default marker`/`Default marker is too large` (or the existing
+  unsafe-destination error) and never fall through to the normal replace path.
+  In the conservative path, `<root>/bin/nifec.exe` is accepted only when it is
+  a regular non-reparse file whose bytes exactly match the target release's
+  `bin/nifec.exe`; then only `.default` is revalidated and restored to `<id>\n`
+  without rewriting the existing copy. Different, foreign, or unreadable bytes
+  fail with `Refusing to overwrite an unmanaged compiler`, preserving the
+  compiler bytes, inode, mtime, marker bytes/state, and version tree;
   repair/apply rolls back and cleans staging, and a missing compiler copy is
   recreated with the marker. Default publishing is transactional with the
   version publish: an unrelated `<root>/bin/nifec` conflict (fails clearly with

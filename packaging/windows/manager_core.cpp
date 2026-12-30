@@ -439,20 +439,30 @@ bool write_bytes_file(const std::wstring& normal_path, const void* data, size_t 
     return true;
 }
 
-bool read_text_file(const std::wstring& normal_path, std::wstring& out) {
+constexpr size_t kMaxTextFileBytes = 65536;
+
+enum class TextReadResult { Ok, TooLarge, IoError };
+
+TextReadResult read_text_handle(HANDLE handle, std::wstring& out, DWORD& error_code) {
     out.clear();
-    HANDLE handle = CreateFileW(to_extended(normal_path).c_str(), GENERIC_READ,
-                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                                nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (handle == INVALID_HANDLE_VALUE) return false;
+    error_code = ERROR_SUCCESS;
     std::string bytes;
     char buffer[4096];
-    DWORD got = 0;
-    while (bytes.size() < 65536 && ReadFile(handle, buffer, sizeof(buffer), &got, nullptr) &&
-           got > 0) {
+    for (;;) {
+        DWORD got = 0;
+        if (!ReadFile(handle, buffer, sizeof(buffer), &got, nullptr)) {
+            error_code = GetLastError();
+            out.clear();
+            return TextReadResult::IoError;
+        }
+        if (got == 0) break;
+        if (bytes.size() + got > kMaxTextFileBytes) {
+            error_code = ERROR_BUFFER_OVERFLOW;
+            out.clear();
+            return TextReadResult::TooLarge;
+        }
         bytes.append(buffer, got);
     }
-    CloseHandle(handle);
     if (bytes.size() >= 3 && static_cast<unsigned char>(bytes[0]) == 0xEF &&
         static_cast<unsigned char>(bytes[1]) == 0xBB &&
         static_cast<unsigned char>(bytes[2]) == 0xBF) {
@@ -468,7 +478,85 @@ bool read_text_file(const std::wstring& normal_path, std::wstring& out) {
                                 out.data(), needed);
         }
     }
-    return true;
+    return TextReadResult::Ok;
+}
+
+bool read_text_file(const std::wstring& normal_path, std::wstring& out) {
+    out.clear();
+    HANDLE handle = CreateFileW(to_extended(normal_path).c_str(), GENERIC_READ,
+                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) return false;
+    DWORD ignored = ERROR_SUCCESS;
+    const bool ok = read_text_handle(handle, out, ignored) == TextReadResult::Ok;
+    CloseHandle(handle);
+    if (!ok) out.clear();
+    return ok;
+}
+
+enum class MarkerState { Missing, Blank, NonBlank, Error, Unsafe };
+
+struct MarkerInspection {
+    MarkerState state = MarkerState::Error;
+    HANDLE handle = INVALID_HANDLE_VALUE;
+    BY_HANDLE_FILE_INFORMATION info{};
+    std::wstring error;
+
+    MarkerInspection() = default;
+    MarkerInspection(const MarkerInspection&) = delete;
+    MarkerInspection& operator=(const MarkerInspection&) = delete;
+    MarkerInspection(MarkerInspection&& other) noexcept
+        : state(other.state), handle(other.handle), info(other.info),
+          error(std::move(other.error)) {
+        other.handle = INVALID_HANDLE_VALUE;
+    }
+    ~MarkerInspection() {
+        if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle);
+    }
+};
+
+MarkerInspection inspect_marker(const std::wstring& marker) {
+    MarkerInspection result;
+    result.handle = CreateFileW(
+        to_extended(marker).c_str(), GENERIC_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+        FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (result.handle == INVALID_HANDLE_VALUE) {
+        const DWORD code = GetLastError();
+        if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND) {
+            result.state = MarkerState::Missing;
+        } else {
+            result.state = MarkerState::Error;
+            result.error = L"Cannot read default marker: " + win_error(code);
+        }
+        return result;
+    }
+    if (!GetFileInformationByHandle(result.handle, &result.info)) {
+        result.state = MarkerState::Error;
+        result.error = L"Cannot read default marker: " + win_error(GetLastError());
+        return result;
+    }
+    if ((result.info.dwFileAttributes &
+         (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DEVICE)) ||
+        GetFileType(result.handle) != FILE_TYPE_DISK) {
+        result.state = MarkerState::Unsafe;
+        return result;
+    }
+    std::wstring text;
+    DWORD read_error = ERROR_SUCCESS;
+    const TextReadResult read = read_text_handle(result.handle, text, read_error);
+    if (read == TextReadResult::TooLarge) {
+        result.state = MarkerState::Error;
+        result.error = L"Default marker is too large.";
+        return result;
+    }
+    if (read != TextReadResult::Ok) {
+        result.state = MarkerState::Error;
+        result.error = L"Cannot read default marker: " + win_error(read_error);
+        return result;
+    }
+    result.state = trim_ws(text).empty() ? MarkerState::Blank : MarkerState::NonBlank;
+    return result;
 }
 
 bool open_regular_file(const std::wstring& normal_path, HANDLE& handle) {
@@ -485,6 +573,22 @@ bool open_regular_file(const std::wstring& normal_path, HANDLE& handle) {
         return false;
     }
     return true;
+}
+
+bool same_file_identity(const BY_HANDLE_FILE_INFORMATION& left,
+                        const BY_HANDLE_FILE_INFORMATION& right) {
+    return left.dwVolumeSerialNumber == right.dwVolumeSerialNumber &&
+           left.nFileIndexHigh == right.nFileIndexHigh &&
+           left.nFileIndexLow == right.nFileIndexLow;
+}
+
+bool regular_file_identity(const std::wstring& normal_path,
+                           BY_HANDLE_FILE_INFORMATION& info) {
+    HANDLE handle = INVALID_HANDLE_VALUE;
+    if (!open_regular_file(normal_path, handle)) return false;
+    const bool ok = GetFileInformationByHandle(handle, &info) != 0;
+    CloseHandle(handle);
+    return ok;
 }
 
 bool files_equal(HANDLE left, HANDLE right) {
@@ -2172,28 +2276,73 @@ struct Transaction {
         return staged.empty() || move(staged, path);
     }
 
+    bool stageMarker(const std::wstring& marker, const MarkerInspection& marker_info) {
+        if (marker_info.handle == INVALID_HANDLE_VALUE)
+            return fail(error, L"Default marker changed during update.");
+        BY_HANDLE_FILE_INFORMATION current{};
+        if (!regular_file_identity(marker, current) ||
+            !same_file_identity(current, marker_info.info))
+            return fail(error, L"Default marker changed during update.");
+        const auto old = join_path(temp, L"old-" + std::to_wstring(moves.size()));
+        if (!move(marker, old)) return false;
+        BY_HANDLE_FILE_INFORMATION moved{};
+        if (!regular_file_identity(old, moved) || !same_file_identity(moved, marker_info.info))
+            return fail(error, L"Default marker changed during update.");
+        return true;
+    }
+
+    bool replaceMarker(const std::wstring& marker, const std::wstring& staged,
+                       const MarkerInspection& marker_info) {
+        if (marker_info.state == MarkerState::Blank ||
+            marker_info.state == MarkerState::NonBlank) {
+            return stageMarker(marker, marker_info) && move(staged, marker);
+        }
+        if (marker_info.state == MarkerState::Missing) {
+            if (path_exists(marker))
+                return fail(error, L"Default marker changed during update.");
+            return move(staged, marker);
+        }
+        return fail(error, L"Cannot read default marker.");
+    }
+
+    bool removeMarker(const std::wstring& marker, const MarkerInspection& marker_info) {
+        if (marker_info.state == MarkerState::Blank ||
+            marker_info.state == MarkerState::NonBlank)
+            return stageMarker(marker, marker_info);
+        if (marker_info.state == MarkerState::Missing) {
+            if (path_exists(marker))
+                return fail(error, L"Default marker changed during update.");
+            return true;
+        }
+        return fail(error, L"Cannot read default marker.");
+    }
+
     bool updateDefault(const std::wstring& root, const std::wstring& id) {
         const auto bin = join_path(root, L"bin");
         const auto exe = join_path(bin, L"nifec.exe");
         const auto marker = join_path(root, L".default");
         if (reparse(bin) || reparse(exe) || reparse(marker) || path_is_dir(exe) || path_is_dir(marker))
             return fail(error, L"Unsafe default compiler destination.");
-        const bool marker_is_file = path_is_file(marker);
-        std::wstring marker_text;
-        const bool blank_marker =
-            marker_is_file && read_text_file(marker, marker_text) && trim_ws(marker_text).empty();
+        MarkerInspection marker_info = inspect_marker(marker);
+        if (marker_info.state == MarkerState::Unsafe)
+            return fail(error, L"Unsafe default compiler destination.");
+        if (marker_info.state == MarkerState::Error)
+            return fail(error, marker_info.error.empty()
+                                   ? std::wstring(L"Cannot read default marker.")
+                                   : marker_info.error);
+        const bool marker_missing = marker_info.state == MarkerState::Missing;
+        const bool blank_marker = marker_info.state == MarkerState::Blank;
+        const bool conservative_marker = marker_missing || blank_marker;
         if (id.empty()) {
-            if (blank_marker && path_exists(exe))
+            if (conservative_marker && path_exists(exe))
                 return fail(error, L"Refusing to overwrite an unmanaged compiler: " + exe);
-            return replace(exe) && replace(marker);
+            return replace(exe) && removeMarker(marker, marker_info);
         }
         const auto version = join_path(root, id);
         const auto src = join_path(version, L"bin\\nifec.exe");
         const auto copy = join_path(temp, L"compiler");
         const auto text = join_path(temp, L"default");
-        if (path_exists(exe) && (!marker_is_file || blank_marker)) {
-            if (path_exists(marker) && !blank_marker)
-                return fail(error, L"Refusing to overwrite an unmanaged compiler: " + exe);
+        if (path_exists(exe) && conservative_marker) {
             if (!managed(version) || !path_is_file(join_path(version, L".installed\\compiler")) ||
                 reparse(join_path(version, L"bin")) || reparse(src) || !path_is_file(src))
                 return fail(error, L"Refusing to overwrite an unmanaged compiler: " + exe);
@@ -2218,7 +2367,8 @@ struct Transaction {
                 CloseHandle(existing);
                 return fail(error, L"Refusing to overwrite an unmanaged compiler: " + exe);
             }
-            const bool ok = write_text_file(text, id + L"\n", error) && replace(marker, text);
+            const bool ok = write_text_file(text, id + L"\n", error) &&
+                            replaceMarker(marker, text, marker_info);
             CloseHandle(existing);
             return ok;
         }
@@ -2228,7 +2378,7 @@ struct Transaction {
         if (!CopyFileW(to_extended(src).c_str(), to_extended(copy).c_str(), TRUE))
             return fail(error, L"Cannot copy compiler: " + win_error(GetLastError()));
         return write_text_file(text, id + L"\n", error) && ensure_directory(bin, error) &&
-               replace(exe, copy) && replace(marker, text);
+               replace(exe, copy) && replaceMarker(marker, text, marker_info);
     }
 
     bool removeOwnedDefaultCompiler(const std::wstring& root, const std::wstring& backup) {

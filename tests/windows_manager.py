@@ -102,6 +102,36 @@ def assert_no_staging(root):
     assert not list(root.glob(".nife-manager-tmp-*"))
 
 
+def start_file_hold(helper, path, env, cwd):
+    proc = subprocess.Popen(["wine", str(helper), path], env=env, cwd=cwd,
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True)
+    line = proc.stdout.readline().strip()
+    if line != "held":
+        error = proc.stderr.read()
+        proc.kill()
+        proc.wait(timeout=10)
+        raise AssertionError(f"hold helper failed: {line!r} {error!r}")
+    return proc
+
+
+def stop_file_hold(proc):
+    try:
+        proc.stdin.write("\n")
+        proc.stdin.flush()
+    except (BrokenPipeError, OSError):
+        pass
+    try:
+        proc.stdin.close()
+    except (BrokenPipeError, OSError):
+        pass
+    returncode = proc.wait(timeout=30)
+    error = proc.stderr.read()
+    proc.stdout.close()
+    proc.stderr.close()
+    assert returncode == 0, f"hold helper exited {returncode}: {error!r}"
+
+
 def heal_checks(cli, drive, run):
     match_root = drive / "Nife Heal Match"
     root = r"C:\Nife Heal Match"
@@ -283,7 +313,7 @@ def heal_checks(cli, drive, run):
         assert_healed(cli, root, missing_root, stable, baseline)
 
 
-def empty_marker_checks(cli, drive):
+def empty_marker_checks(cli, drive, env, cwd):
     for label, blank in (("Empty", b""), ("Whitespace", b" \t\r\n")):
         name = "Nife Blank Marker " + label
         root_path = drive / name
@@ -347,6 +377,77 @@ def empty_marker_checks(cli, drive):
             assert tree_files(stable) == baseline
             assert "1.0.0 (default)" in cli("--status", root)
             assert_no_staging(root_path)
+
+    for label, content in (("WhitespaceOverCap", b" " * 65537),
+                           ("NonWhitespaceOverCap", b" " * 65536 + b"x")):
+        name = "Nife Oversized Marker " + label
+        root_path = drive / name
+        root = "C:\\" + name
+        commands = (("--default", root, "1.0.0"),
+                    ("--repair", root, "1.0.0"),
+                    ("--install", root, "1.0.0", "compiler"))
+        stable = root_path / "1.0.0"
+        marker = root_path / ".default"
+        compiler = root_path / "bin/nifec.exe"
+        cli("--install", root, "1.0.0", "compiler")
+        assert_compiler_installed(stable)
+        marker.write_bytes(content)
+        compiler.write_bytes(b"foreign-compiler")
+        tree = tree_snapshot(stable)
+        compiler_stat = compiler.stat()
+        marker_stat = marker.stat()
+        status = cli("--status", root)
+        assert "1.0.0" in status and "1.0.0 (default)" not in status
+        for args in commands:
+            cli(*args, expected=1, stderr_contains="Default marker is too large")
+            assert compiler.read_bytes() == b"foreign-compiler"
+            current = compiler.stat()
+            assert current.st_ino == compiler_stat.st_ino
+            assert current.st_mtime_ns == compiler_stat.st_mtime_ns
+            assert marker.read_bytes() == content
+            current_marker = marker.stat()
+            assert current_marker.st_ino == marker_stat.st_ino
+            assert current_marker.st_mtime_ns == marker_stat.st_mtime_ns
+            assert tree_snapshot(stable) == tree
+            assert_compiler_installed(stable)
+            assert cli("--status", root) == status
+            assert_no_staging(root_path)
+
+    hold_helper = drive / "NifeHoldMarkerHelper.exe"
+    subprocess.run(["x86_64-w64-mingw32-g++", "-std=c++20", "-O2", "-static", "-municode",
+                    REPO / "tests/windows_manager_hold.cpp", "-o", hold_helper], check=True)
+    locked_path = drive / "Nife Locked Marker"
+    root = r"C:\Nife Locked Marker"
+    commands = (("--default", root, "1.0.0"),
+                ("--repair", root, "1.0.0"),
+                ("--install", root, "1.0.0", "compiler"))
+    stable = locked_path / "1.0.0"
+    marker = locked_path / ".default"
+    compiler = locked_path / "bin/nifec.exe"
+    cli("--install", root, "1.0.0", "compiler")
+    assert_compiler_installed(stable)
+    marker.write_bytes(b" \t\r\n")
+    compiler.write_bytes(b"foreign-compiler")
+    tree = tree_snapshot(stable)
+    compiler_stat = compiler.stat()
+    marker_stat = marker.stat()
+    proc = start_file_hold(hold_helper, root + "\\.default", env, cwd)
+    try:
+        for args in commands:
+            cli(*args, expected=1, stderr_contains="Cannot read default marker")
+            assert compiler.read_bytes() == b"foreign-compiler"
+            current = compiler.stat()
+            assert current.st_ino == compiler_stat.st_ino
+            assert current.st_mtime_ns == compiler_stat.st_mtime_ns
+            assert marker.read_bytes() == b" \t\r\n"
+            current_marker = marker.stat()
+            assert current_marker.st_ino == marker_stat.st_ino
+            assert current_marker.st_mtime_ns == marker_stat.st_mtime_ns
+            assert tree_snapshot(stable) == tree
+            assert_compiler_installed(stable)
+            assert_no_staging(locked_path)
+    finally:
+        stop_file_hold(proc)
 
 
 def lifecycle(cli, drive, cli_root=ROOT):
@@ -702,7 +803,7 @@ def main():
                 lifecycle(cli, drive)
                 uninstall_checks(cli, drive, run)
                 heal_checks(cli, drive, run)
-                empty_marker_checks(cli, drive)
+                empty_marker_checks(cli, drive, env, tmp)
                 worker_checks(run, manager, drive)
                 for machine in (False, True):
                     setup_checks(run, setup, manager, drive, machine)
