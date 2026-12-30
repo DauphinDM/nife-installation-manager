@@ -694,6 +694,49 @@ private i32 TestOperationOversizedSnapshot() {
     return 0;
 }
 
+private i32 TestSnapshotOversizedNoOperation() {
+    mut MC.State s = MC.NewState();
+    mut buffer releasesDoc = Buffer.New(65536);
+    mut buffer snapshotDoc = Buffer.New(256);
+    mut buffer catalogDoc = Buffer.New(65536);
+    if (!LoadInitial(ref s, ref releasesDoc, ref snapshotDoc, ref catalogDoc)) { return 1; }
+    i32 oldSnapshotLen = s.SnapshotLen;
+    i32 oldReleasesLen = s.ReleasesLen;
+    if (MC.BeginPending(ref s, MC.PendingSnapshot, s.SelectedSlot, MC.ModeInstall) != 1) { return 2; }
+    ResetProbes();
+    mut buffer msg = Buffer.New(4096);
+    mut i32 pos = 0;
+    if (!MC.AppendText(ref msg, ref pos, "{\"id\":1,\"ok\":true,\"data\":{\"root\":\"/tmp/other\",\"defaultVersion\":\"0.8.1\",\"installed\":[{\"id\":\"0.8.1\",\"components\":[\"compiler\"],\"meta\":{\"pad\":\"")) { return 3; }
+    mut i32 piece = 0;
+    while (piece < 4) {
+        if (!MC.AppendText(ref msg, ref pos, "0123456789012345678901234567890123456789012345678901234567890123")) { return 4; }
+        piece += 1;
+    }
+    if (!MC.AppendText(ref msg, ref pos, "\"}}]}}")) { return 5; }
+    mut buffer requestBuf = Buffer.New(8192);
+    mut buffer cmd = Buffer.New(16384);
+    mut buffer token = Buffer.New(16384);
+    mut buffer decoded = Buffer.New(16384);
+    HandleHelperMessage(1, 1, ref s, in msg, pos,
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (!s.StatusLocked || !s.BannerShown) { return 6; }
+    if (!NeatHas("Installed versions response was too large")) { return 7; }
+    if (!NeatLastBannerVisible()) { return 8; }
+    if (!NeatLastStatusHas("Could not read installed versions")) { return 9; }
+    if (!NeatLastCommandHas("\"neat\":\"visible\",\"id\":\"progress\"", "\"visible\":false")) { return 10; }
+    if (!NeatLastCommandHas("\"neat\":\"value\",\"id\":\"refresh-releases\"", "\"disabled\":false")) { return 11; }
+    if (!NeatLastCommandHas("\"neat\":\"value\",\"id\":\"install\"", "\"disabled\":false")) { return 12; }
+    if (!NeatLastCommandHas("\"neat\":\"value\",\"id\":\"release-1\"", "\"disabled\":false")) { return 13; }
+    if (s.SnapshotLen != oldSnapshotLen || s.ReleasesLen != oldReleasesLen) { return 14; }
+    if (!s.SnapshotLoaded || !s.RootValid || !MC.SpanStringEquals(in snapshotDoc, s.Root, "/home/test/.local/share/nife")) { return 15; }
+    if (!s.Releases[1].Installed || !s.Releases[1].IsDefault || s.Releases[0].Installed) { return 16; }
+    if (s.CatalogState != MC.CatalogReady || s.CatalogSlot != 1 || s.ValidComponents != 4 || s.SelectedComponents != 2) { return 17; }
+    if (MC.HasPending(s) || MC.HasPendingKind(s, MC.PendingCatalog)) { return 18; }
+    if (NifeCount() != 0) { return 19; }
+    return 0;
+}
+
 public i32 Main() {
     mut i32 rc = TestRefreshSelection();
     if (rc != 0) { Console.WriteLine("host-probe: refresh selection failed"); return rc; }
@@ -725,6 +768,8 @@ public i32 Main() {
     if (rc != 0) { Console.WriteLine("host-probe: operation invalid snapshot failed"); return 260 + rc; }
     rc = TestOperationOversizedSnapshot();
     if (rc != 0) { Console.WriteLine("host-probe: operation oversized snapshot failed"); return 280 + rc; }
+    rc = TestSnapshotOversizedNoOperation();
+    if (rc != 0) { Console.WriteLine("host-probe: standalone oversized snapshot failed"); return 300 + rc; }
     Console.WriteLine("manager-host-probe: ok");
     return 0;
 }

@@ -40,5 +40,16 @@ preserve prior loaded state, and leave the UI idle.
   catalog, locks status, shows banner and latest status, hides progress,
   re-enables actions, and sends no helper request; oversized response does the
   same with the too-large banner; apply-failed message case is not injectable.
+- Standalone oversized snapshot response (no operation pending) re-renders the
+  UI with progress hidden, actions/release locks enabled, banner/status/lock
+  set, and prior state preserved.
 - Full `tests/manager.py` run covering builds, core tests, host probe,
   packaging, helper fixtures, and isolated GUI smoke.
+
+## Follow-up review fix
+
+- Snapshot-only invalid, oversized, and apply-failed branches now share
+  `FailSnapshotResponse` with operation snapshot failures, so every branch sets
+  the error state and calls `RenderAll` instead of returning with stale UI
+  lock/progress state.
+- Added standalone oversized snapshot host-probe coverage.
