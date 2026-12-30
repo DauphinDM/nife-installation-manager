@@ -74,7 +74,7 @@ theme="dark" name="nife-installation-manager">`.
 | `install` | `install` | Primary button; label `Install`/`Apply changes`; sends `install` with selected component ids. |
 | `repair` | `repair` | Sends `repair` for the selected installed release. |
 | `uninstall` | `uninstall` | Two-click confirmation (`Click again to uninstall`, resets after ~4 s or another action); sends `uninstall`. |
-| `set-default` | `set-default` | Sends `set_default` when the installed release has the compiler; hidden for installed releases without the compiler or the current default. First compiler installs are auto-selected as default on both platforms when no `.default` exists. |
+| `set-default` | `set-default` | Sends `set_default` when the installed release has the compiler; hidden for installed releases without the compiler or the current default. First compiler installs are auto-selected as default on both platforms when no `.default` exists; Linux install/repair heals default links for the active default release. |
 | `open-folder` | `open-folder` | Sends `open_folder` for the install root. |
 | `banner-dismiss` | `dismiss-banner` | Hides the error banner. |
 
@@ -143,11 +143,18 @@ State/gating rules:
   operation runs.
 - Both helpers auto-select the first release that includes `compiler` as default
   when no `.default` exists; library-only installs never create a default.
-  Explicit `set_default` is idempotent. Default publishing is transactional with
-  the version publish: an unrelated `<root>/bin/nifec` conflict or other default
-  failure rolls back the installed version. Uninstall of the default clears
-  `.default` and compiler links while leaving other compiler releases installed
-  and non-default; removing `compiler` from the default release also clears it.
+  Explicit `set_default` is idempotent. On Linux, install/repair (Apply) of the
+  active default release that retains or acquires `compiler` also re-ensures
+  default compiler wiring via `setDefault`: it restores a missing or misdirected
+  managed `<root>/bin/nifec` link and an absent or root-managed
+  `~/.local/bin/nifec` link, while installing another release preserves the
+  existing default. Default publishing is transactional with the version
+  publish: an unrelated `<root>/bin/nifec` conflict (fails clearly with
+  `Refusing to overwrite an unrelated compiler`) or other default failure rolls
+  back the installed version, and unrelated user paths are not clobbered.
+  Uninstall of the default clears `.default` and compiler links while leaving
+  other compiler releases installed and non-default; removing `compiler` from
+  the default release also clears it.
 - Two-click uninstall confirmation resets after ~4 seconds or on another valid
   action: refresh, release selection (including the already-selected card),
   select-all, component toggle, component filter input, install, repair,

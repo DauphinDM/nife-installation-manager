@@ -745,7 +745,7 @@ struct Manager {
             publish(stage, tree, target, flags, [&] {
                 if (active && !wanted.contains("compiler")) {
                     clearDefault(root, stage.path);
-                } else if (activeVersion.empty() && wanted.contains("compiler")) {
+                } else if (wanted.contains("compiler") && (active || activeVersion.empty())) {
                     setDefault(root, version);
                 }
             });

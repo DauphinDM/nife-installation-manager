@@ -330,6 +330,126 @@ def exercise_defaults(lib, home):
             assert compiler.read_bytes() == STABLE.encode()
         finally:
             manager.destroy(manager.handle)
+
+        heal_root = extra_home / "data/default-heal"
+        manager = Manager(lib, root=heal_root)
+        try:
+            request = manager.request
+            stable = heal_root / STABLE
+            compiler = stable / "bin/nifec"
+            default = heal_root / "bin/nifec"
+            snapshot = request("install", STABLE, components=["compiler"])
+            assert snapshot["defaultVersion"] == STABLE
+            assert default.samefile(compiler) and user_bin.samefile(compiler)
+            default.unlink()
+            user_bin.unlink()
+            assert not default.exists() and not default.is_symlink()
+            assert not user_bin.exists() and not user_bin.is_symlink()
+            snapshot = request("repair", STABLE)
+            assert snapshot["defaultVersion"] == STABLE
+            assert (heal_root / ".default").read_text().strip() == STABLE
+            assert default.is_symlink() and default.samefile(compiler)
+            assert user_bin.is_symlink() and user_bin.samefile(compiler)
+
+            snapshot = request("install", "nightly", components=["compiler"])
+            nightly = heal_root / "nightly"
+            nightly_compiler = nightly / "bin/nifec"
+            installed = {item["id"]: item for item in snapshot["installed"]}
+            assert snapshot["defaultVersion"] == STABLE
+            assert installed[STABLE]["isDefault"] is True
+            assert installed["nightly"]["isDefault"] is False
+            assert nightly_compiler.read_bytes() == b"nightly"
+            default.unlink()
+            default.symlink_to(nightly_compiler)
+            user_bin.unlink()
+            user_bin.symlink_to(nightly_compiler)
+            assert default.samefile(nightly_compiler) and user_bin.samefile(nightly_compiler)
+            snapshot = request("repair", STABLE)
+            assert snapshot["defaultVersion"] == STABLE
+            assert (heal_root / ".default").read_text().strip() == STABLE
+            assert default.is_symlink() and default.samefile(compiler)
+            assert user_bin.is_symlink() and user_bin.samefile(compiler)
+            installed = {item["id"]: item for item in snapshot["installed"]}
+            assert installed[STABLE]["isDefault"] is True
+            assert installed["nightly"]["isDefault"] is False
+            assert nightly_compiler.read_bytes() == b"nightly"
+            assert (nightly / ".installed/compiler").is_file()
+            default.unlink()
+            user_bin.unlink()
+            snapshot = request("repair", STABLE)
+            assert snapshot["defaultVersion"] == STABLE
+            assert (heal_root / ".default").read_text().strip() == STABLE
+            assert default.is_symlink() and default.samefile(compiler)
+            assert user_bin.is_symlink() and user_bin.samefile(compiler)
+            installed = {item["id"]: item for item in snapshot["installed"]}
+            assert installed[STABLE]["isDefault"] is True
+            assert installed["nightly"]["isDefault"] is False
+            assert nightly_compiler.read_bytes() == b"nightly"
+
+            user_bin.unlink()
+            assert not user_bin.exists() and not user_bin.is_symlink()
+            snapshot = request("install", STABLE, components=["compiler"])
+            assert snapshot["defaultVersion"] == STABLE
+            assert (heal_root / ".default").read_text().strip() == STABLE
+            assert default.is_symlink() and default.samefile(compiler)
+            assert user_bin.is_symlink() and user_bin.samefile(compiler)
+            installed = {item["id"]: item for item in snapshot["installed"]}
+            assert installed[STABLE]["isDefault"] is True
+            assert installed["nightly"]["isDefault"] is False
+            assert compiler.read_bytes() == STABLE.encode()
+
+            before_snapshot = request("snapshot")
+            before_marker = (heal_root / ".default").read_bytes()
+            before_markers = {path.name: path.read_bytes() for path in (stable / ".installed").iterdir()}
+            before_files = {str(path.relative_to(stable)): path.read_bytes()
+                            for path in stable.rglob("*") if path.is_file()}
+            assert before_files["bin/nifec"] == STABLE.encode()
+            assert (stable / ".installed/compiler").is_file()
+            assert user_bin.is_symlink()
+            user_target = os.readlink(user_bin)
+            default.unlink()
+            default.write_bytes(b"foreign")
+            error = request("repair", STABLE, fail=True)
+            assert "unrelated compiler" in error.lower(), error
+            after_snapshot = request("snapshot")
+            assert after_snapshot["root"] == before_snapshot["root"]
+            assert after_snapshot["defaultVersion"] == before_snapshot["defaultVersion"] == STABLE
+            assert sorted(after_snapshot["installed"], key=lambda item: item["id"]) == sorted(
+                before_snapshot["installed"], key=lambda item: item["id"]
+            ), after_snapshot
+            assert (heal_root / ".default").read_bytes() == before_marker
+            assert (heal_root / ".default").read_text().strip() == STABLE
+            assert {path.name: path.read_bytes() for path in (stable / ".installed").iterdir()} == before_markers
+            assert {str(path.relative_to(stable)): path.read_bytes()
+                    for path in stable.rglob("*") if path.is_file()} == before_files
+            assert compiler.read_bytes() == STABLE.encode()
+            assert not default.is_symlink() and default.read_bytes() == b"foreign"
+            assert user_bin.is_symlink() and os.readlink(user_bin) == user_target
+            default.unlink()
+            default.symlink_to(compiler)
+            assert default.is_symlink() and default.samefile(compiler)
+            assert user_bin.samefile(compiler)
+
+            default.unlink()
+            user_bin.unlink()
+            user_bin.write_bytes(b"user-owned")
+            snapshot = request("repair", STABLE)
+            assert snapshot["defaultVersion"] == STABLE
+            assert default.is_symlink() and default.samefile(compiler)
+            assert not user_bin.is_symlink() and user_bin.read_bytes() == b"user-owned"
+
+            external = extra_home / "external-nifec"
+            external.write_bytes(b"external")
+            user_bin.unlink()
+            user_bin.symlink_to(external)
+            default.unlink()
+            snapshot = request("repair", STABLE)
+            assert snapshot["defaultVersion"] == STABLE
+            assert default.is_symlink() and default.samefile(compiler)
+            assert user_bin.is_symlink() and os.readlink(user_bin) == str(external)
+            assert external.read_bytes() == b"external"
+        finally:
+            manager.destroy(manager.handle)
     finally:
         for key, value in saved.items():
             if value is None:
