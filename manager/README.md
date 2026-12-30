@@ -27,7 +27,14 @@ so pinned errors and operation results are not overwritten. Progress `done` and
 `total` tokens are parsed as `i32` and converted with `MC.ProgressPercent`
 using 64-bit scaling: `total <= 0` or `done <= 0` yields 0, `done >= total`
 yields 100, and other values truncate to 0..99, so byte counts above 21,474,836
-do not overflow. Errors appear in the native banner and status line.
+do not overflow. On Windows, helper `install` and `repair` progress is
+operation-global with `total` 300: `download` 0..100, `verify` `100/300`,
+`extract` 100..200, `install` `200/300`, `done` `300/300`; phase labels,
+messages, and the helper ABI are unchanged (see
+[plans/manager-windows-progress.md](../plans/manager-windows-progress.md)).
+`refresh` and `uninstall` keep their `0/1` -> `1/1` progress, the Linux helper
+is unchanged, and the UI still converts `done`/`total` through
+`MC.ProgressPercent`. Errors appear in the native banner and status line.
 
 On Windows, `NifeInstallationManager.exe` is a small wrapper/CLI with icon and
 manifest. Launching it without CLI arguments starts `NifeManagerApp.exe` (the

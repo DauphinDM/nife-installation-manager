@@ -488,6 +488,39 @@ def uninstall_checks(cli, drive, run):
         assert not stable.exists() and not compiler.exists()
 
 
+def assert_worker_progress(operation, events):
+    assert events, operation
+    assert all(event["operation"] == operation for event in events), operation
+    assert all(event["total"] == 300 for event in events), events
+    percents = [event["done"] * 100 // event["total"] for event in events]
+    assert percents[0] >= 0 and percents[-1] == 100, percents
+    assert all(a <= b for a, b in zip(percents, percents[1:])), percents
+    order = ["download", "verify", "extract", "install", "done"]
+    phases = [event["phase"] for event in events]
+    assert set(phases) == set(order), phases
+    ranks = [order.index(phase) for phase in phases]
+    assert ranks == sorted(ranks), phases
+    grouped = {phase: [event for event in events if event["phase"] == phase] for phase in order}
+    asset = "nife-1.0.0-windows-x64.zip"
+    assert all(event["message"] == "Downloading " + asset for event in grouped["download"])
+    assert all(event["message"] == "Verifying SHA-256" for event in grouped["verify"])
+    assert all(event["message"] == "Installing 1.0.0" for event in grouped["install"])
+    assert all(event["message"] == "Installed 1.0.0" for event in grouped["done"])
+    assert all(event["done"] == 100 for event in grouped["verify"]), grouped["verify"]
+    assert all(event["done"] == 200 for event in grouped["install"]), grouped["install"]
+    assert all(event["done"] == 300 for event in grouped["done"]), grouped["done"]
+    download = grouped["download"]
+    assert len(download) >= 2, download
+    assert download[0]["done"] == 0 and download[-1]["done"] == 100, download
+    assert all(0 <= event["done"] <= 100 for event in download), download
+    entries = ["bin/nifec.exe", "share/nife/lib/Math.nife", "share/nife/lib/Vector.nife"]
+    extract = grouped["extract"]
+    assert len(extract) == len(entries), extract
+    assert all(event["message"].startswith("Extracting ") for event in extract), extract
+    assert sorted(event["message"][len("Extracting "):] for event in extract) == sorted(entries), extract
+    assert all(100 <= event["done"] <= 200 for event in extract), extract
+
+
 def worker_checks(run, manager, drive):
     tmp = drive / "probe"
     tmp.mkdir()
@@ -497,7 +530,8 @@ def worker_checks(run, manager, drive):
                     dll, "-o", probe], check=True)
     version = "1.0.0"
     root = r"C:\Worker Test"
-    commands = ["snapshot", "refresh", "catalog", "install", "set_default", "snapshot", "uninstall"]
+    commands = ["snapshot", "refresh", "catalog", "install", "repair", "set_default", "snapshot",
+                "uninstall"]
     requests = []
     for i, command in enumerate(commands, 1):
         request = {"id": i, "command": command}
@@ -507,19 +541,20 @@ def worker_checks(run, manager, drive):
             request["components"] = ["compiler", "lib-vector"]
         requests.append(json.dumps(request))
     replies = []
-    progress = set()
+    progress = {}
     for line in run(probe, root, *requests).splitlines():
         message = json.loads(line)
         assert message["id"] == len(replies) + 1, message
         if message.get("event") == "progress":
             assert message["operation"] == commands[len(replies)], message
             assert message["phase"] and message["message"] and 0 <= message["done"] <= message["total"]
-            progress.add(message["operation"])
+            progress.setdefault(message["operation"], []).append(message)
         else:
             assert message["ok"] is True, message
             replies.append(message["data"])
-    assert "install" in progress
-    empty, refresh, catalog, installed, active, snapshot, removed = replies
+    for operation in ("install", "repair"):
+        assert_worker_progress(operation, progress[operation])
+    empty, refresh, catalog, installed, repaired, active, snapshot, removed = replies
     for state in (empty, removed):
         assert state["root"] == root and state["installed"] == [] and state["defaultVersion"] == ""
     releases = {item["id"]: item for item in refresh["releases"]}
@@ -528,11 +563,11 @@ def worker_checks(run, manager, drive):
     components = {item["id"]: item for item in catalog["components"]}
     assert "lib-math" in components["lib-vector"]["requires"]
     assert components["compiler"]["installed"] is False
-    for state in (installed, active, snapshot):
+    for state in (installed, repaired, active, snapshot):
         item, = state["installed"]
         assert item["id"] == version and item["channel"] == "stable"
         assert {"compiler", "lib-vector", "lib-math"} <= set(item["components"])
-    for state in (active, snapshot):
+    for state in (repaired, active, snapshot):
         assert state["defaultVersion"] == version and state["installed"][0]["isDefault"] is True
     for path in (version, ".default", "bin/nifec.exe"):
         assert not (drive / "Worker Test" / path).exists()

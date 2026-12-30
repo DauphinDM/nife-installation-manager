@@ -59,6 +59,7 @@ constexpr std::uint64_t kMaxEntryUncompressed = 256ull * 1024ull * 1024ull;
 constexpr std::uint64_t kMaxTotalUncompressed = 512ull * 1024ull * 1024ull;
 constexpr std::size_t kMaxZipEntries = 100000u;
 constexpr int kMaxJsonDepth = 64;
+constexpr std::uint64_t kProgressTotal = 300;
 
 // ---------------------------------------------------------------------------
 // Small string helpers
@@ -1462,6 +1463,14 @@ void emit_progress(const ProgressCallback& progress, const std::wstring& operati
     progress(event);
 }
 
+std::uint64_t scaled_progress(std::uint64_t done, std::uint64_t total,
+                              std::uint64_t scale) {
+    if (total == 0 || done == 0) return 0;
+    if (done >= total) return scale;
+    return static_cast<std::uint64_t>(
+        static_cast<unsigned __int128>(done) * scale / total);
+}
+
 // ---------------------------------------------------------------------------
 // Release and catalog metadata parsing
 // ---------------------------------------------------------------------------
@@ -1950,13 +1959,15 @@ bool download(const Release& release, const std::wstring& operation,
     if (status != 200)
         return fail(error, http_status_error(L"Download failed", release.downloadUrl, status, {}));
     auto notify = [&](size_t n) {
-        emit_progress(progress, operation, L"download", n, release.assetSize,
+        emit_progress(progress, operation, L"download",
+                      scaled_progress(n, release.assetSize, 100), kProgressTotal,
                       L"Downloading " + release.assetName);
     };
     notify(0);
     if (!http_read_body(handles.request, release.downloadUrl, kMaxAssetBytes, bytes, error, notify))
         return false;
-    emit_progress(progress, operation, L"verify", 0, 1, L"Verifying SHA-256");
+    emit_progress(progress, operation, L"verify", 100, kProgressTotal,
+                  L"Verifying SHA-256");
     BCRYPT_ALG_HANDLE alg = nullptr;
     BCRYPT_HASH_HANDLE hash = nullptr;
     UCHAR digest[32];
@@ -2039,7 +2050,9 @@ bool extract(const std::vector<std::uint8_t>& bytes, const std::wstring& stage,
             if (stat.m_uncomp_size) return fail(error, L"Invalid ZIP directory: " + name);
             continue;
         }
-        emit_progress(progress, operation, L"extract", i + 1, count, L"Extracting " + name);
+        emit_progress(progress, operation, L"extract",
+                      100 + scaled_progress(static_cast<std::uint64_t>(i) + 1, count, 100),
+                      kProgressTotal, L"Extracting " + name);
         std::vector<uint8_t> data(std::max<size_t>(1, stat.m_uncomp_size));
         if (!mz_zip_validate_file(zip, i, MZ_ZIP_FLAG_VALIDATE_HEADERS_ONLY) ||
             !mz_zip_reader_extract_to_mem(zip, i, data.data(), stat.m_uncomp_size, 0) ||
@@ -2457,14 +2470,16 @@ static bool apply(const Manager& manager, const Release& release,
     if (replacing ? !managed(version) : path_exists(version))
         return fail(error, L"Installation changed during download: " + version);
     if (replacing && !preserve_local(version, stage, owned, error)) return false;
-    emit_progress(progress, operation, L"install", 0, 1, L"Installing " + release.id);
+    emit_progress(progress, operation, L"install", 200, kProgressTotal,
+                  L"Installing " + release.id);
     const auto current = manager.defaultVersion();
     if (!tx.replace(version, stage)) return false;
     if (current == release.id || (current.empty() && selected.count(L"compiler"))) {
         if (!tx.updateDefault(root, selected.count(L"compiler") ? release.id : L"")) return false;
     }
     if (!tx.commit(ensure_path_registry(root, error))) return false;
-    emit_progress(progress, operation, L"done", 1, 1, L"Installed " + release.id);
+    emit_progress(progress, operation, L"done", kProgressTotal, kProgressTotal,
+                  L"Installed " + release.id);
     return true;
 }
 
