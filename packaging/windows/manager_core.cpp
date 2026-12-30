@@ -66,16 +66,14 @@ constexpr std::uint64_t kProgressTotal = 300;
 // ---------------------------------------------------------------------------
 
 std::wstring trim_ws(const std::wstring& value) {
+    auto is_ws = [](wchar_t ch) {
+        return ch == L' ' || ch == L'\t' || ch == L'\r' || ch == L'\n' ||
+               ch == L'\f' || ch == L'\v';
+    };
     size_t first = 0;
-    while (first < value.size() && (value[first] == L' ' || value[first] == L'\t' ||
-                                    value[first] == L'\r' || value[first] == L'\n')) {
-        ++first;
-    }
+    while (first < value.size() && is_ws(value[first])) ++first;
     size_t last = value.size();
-    while (last > first && (value[last - 1] == L' ' || value[last - 1] == L'\t' ||
-                            value[last - 1] == L'\r' || value[last - 1] == L'\n')) {
-        --last;
-    }
+    while (last > first && is_ws(value[last - 1])) --last;
     return value.substr(first, last - first);
 }
 

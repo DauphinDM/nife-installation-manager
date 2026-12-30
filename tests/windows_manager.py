@@ -325,7 +325,9 @@ def heal_checks(cli, drive, run):
 
 
 def empty_marker_checks(cli, drive, env, cwd):
-    for label, blank in (("Empty", b""), ("Whitespace", b" \t\r\n")):
+    for label, blank in (("Empty", b""), ("Whitespace", b" \t\r\n"),
+                         ("FormFeed", b"\f"), ("VerticalTab", b"\v"),
+                         ("FormFeedVerticalTab", b" \f\v\t")):
         name = "Nife Blank Marker " + label
         root_path = drive / name
         root = "C:\\" + name
@@ -496,7 +498,9 @@ def apply_cleanup_checks(cli, drive, run, env, cwd, manager):
     assert "nightly (default)" in cli("--status", missing_root)
     assert_no_staging(missing_path)
 
-    for label, blank in (("Empty", b""), ("Whitespace", b" \t\r\n")):
+    for label, blank in (("Empty", b""), ("Whitespace", b" \t\r\n"),
+                         ("FormFeed", b"\f"), ("VerticalTab", b"\v"),
+                         ("FormFeedVerticalTab", b" \f\v\t")):
         name = "Nife Apply Blank " + label
         root_path = drive / name
         root = "C:\\" + name

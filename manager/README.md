@@ -81,7 +81,7 @@ theme="dark" name="nife-installation-manager">`.
 | `install` | `install` | Primary button; label `Install`/`Apply changes`; sends `install` with selected component ids. |
 | `repair` | `repair` | Sends `repair` for the selected installed release. |
 | `uninstall` | `uninstall` | Two-click confirmation (`Click again to uninstall`, resets after ~4 s or another action); sends `uninstall`. |
-| `set-default` | `set-default` | Sends `set_default` when the installed release has the compiler; hidden for installed releases without the compiler or the current default. First compiler installs are auto-selected as default on both platforms when `.default` is absent or holds no version id; Linux install/repair reclassifies `.default` freshly at publish and heals default links only when it names the applied release while preserving any concurrently changed default, and Windows install/repair and set-default heal a missing or regular empty/whitespace-only `.default` when an existing compiler copy matches the target release, and restore a missing compiler copy. |
+| `set-default` | `set-default` | Sends `set_default` when the installed release has the compiler; hidden for installed releases without the compiler or the current default. First compiler installs are auto-selected as default on both platforms when `.default` is absent or holds no version id; Linux install/repair reclassifies `.default` freshly at publish and heals default links only when it names the applied release while preserving any concurrently changed default, and Windows install/repair and set-default heal a missing or regular empty/ASCII-whitespace-only `.default` (space, tab, CR, LF, form feed, vertical tab) when an existing compiler copy matches the target release, and restore a missing compiler copy. |
 | `open-folder` | `open-folder` | Sends `open_folder` for the install root. |
 | `banner-dismiss` | `dismiss-banner` | Hides the error banner. |
 
@@ -182,7 +182,8 @@ State/gating rules:
   fresh re-read and default rename is accepted because Linux has no
   identity-locked marker staging. On Windows, a regular non-empty `.default`
   marker keeps the existing compiler replace path, while a missing marker or a regular `.default`
-  whose contents are empty or whitespace-only is treated as a missing marker
+  whose contents are empty or only ASCII whitespace (space, tab, CR, LF, form
+  feed, vertical tab, matching Linux) is treated as a missing marker
   conservatively for default ownership, auto-default, repair, and explicit
   `set_default`. Marker classification opens one regular non-reparse file handle
   and reads its contents there: genuine `ENOENT` maps to the missing-marker
@@ -205,9 +206,9 @@ State/gating rules:
   Uninstall of the default clears `.default` and compiler links while leaving
   other compiler releases installed and non-default; removing `compiler` from
   the default release also clears it. Apply/modify that removes `compiler`
-  from an installed release while `.default` is missing or
-  empty/whitespace-only also clears only owned default artifacts using the
-  same conservative rules: Windows moves `<root>/bin/nifec.exe` into staging
+  from an installed release while `.default` is missing or only ASCII
+  whitespace also clears only owned default artifacts using the same
+  conservative rules: Windows moves `<root>/bin/nifec.exe` into staging
   and keeps it removed only when its regular non-reparse bytes match the old
   release compiler; Linux resolves and removes only root/user links targeting
   that release or its owned root link. Foreign/different/directory/reparse
@@ -223,7 +224,7 @@ State/gating rules:
   `Default marker is too large.`, or `Unsafe default compiler destination.` on
   both platforms), and rollback restores the version
   tree, links or compiler entry, and staging on failure. When `.default` is missing,
-  empty/whitespace-only, or unreadable, uninstall clears only owned default
+  empty/ASCII-whitespace-only, or unreadable, uninstall clears only owned default
   artifacts pointing at the removed
   release: on Linux the root `bin/nifec` symlink only when its target chain
   resolves sequentially (expanding symlinks before applying `..`) into the
