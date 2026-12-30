@@ -169,7 +169,7 @@ State/gating rules:
   and reads its contents there: genuine `ENOENT` maps to the missing-marker
   path, while open/read failures, locked/unreadable markers, markers larger than
   64 KiB, or marker identity/path changes before replacement fail closed with
-  `Cannot read default marker`/`Default marker is too large` (or the existing
+  `Cannot read default marker`/`Default marker is too large`/`Default marker changed during update.` (or the existing
   unsafe-destination error) and never fall through to the normal replace path.
   In the conservative path, `<root>/bin/nifec.exe` is accepted only when it is
   a regular non-reparse file whose bytes exactly match the target release's
