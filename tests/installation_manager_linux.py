@@ -599,6 +599,52 @@ def exercise_uninstall_marker_loss(lib, home):
         finally:
             manager.destroy(manager.handle)
 
+        dotdot_root = extra_home / "data/uninstall-dotdot"
+        manager = Manager(lib, root=dotdot_root)
+        try:
+            request = manager.request
+            stable = dotdot_root / STABLE
+            compiler = stable / "bin/nifec"
+            default = dotdot_root / "bin/nifec"
+            alias = dotdot_root / "bin/alias"
+            request("install", STABLE, components=["compiler"])
+            external_base = extra_home / "outside/a/b"
+            external_base.mkdir(parents=True)
+            (extra_home / "outside/0.8.1/bin/nifec").parent.mkdir(parents=True)
+            (extra_home / "outside/0.8.1/bin/nifec").write_bytes(b"external")
+            alias.symlink_to(external_base)
+            default.unlink()
+            default.symlink_to(f"alias/../../{STABLE}/bin/nifec")
+            assert user_bin.is_symlink() and os.readlink(user_bin) == str(default)
+            (dotdot_root / ".default").unlink()
+            snapshot = request("uninstall", STABLE)
+            assert snapshot["defaultVersion"] == "" and not snapshot["installed"]
+            assert not stable.exists() and not (dotdot_root / ".default").exists()
+            assert default.is_symlink()
+            assert os.readlink(default) == f"alias/../../{STABLE}/bin/nifec"
+            assert user_bin.is_symlink() and os.readlink(user_bin) == str(default)
+            assert (extra_home / "outside/0.8.1/bin/nifec").read_bytes() == b"external"
+            assert not list(dotdot_root.glob(".nife-*"))
+            assert not list(user_bin.parent.glob(".nife-*"))
+
+            snapshot = request("install", STABLE, components=["compiler"])
+            assert snapshot["defaultVersion"] == STABLE
+            alias.unlink()
+            alias.symlink_to(f"../{STABLE}/bin")
+            default.unlink()
+            default.symlink_to("alias/../bin/nifec")
+            assert user_bin.is_symlink() and user_bin.samefile(compiler)
+            (dotdot_root / ".default").unlink()
+            snapshot = request("uninstall", STABLE)
+            assert snapshot["defaultVersion"] == "" and not snapshot["installed"]
+            assert not stable.exists() and not (dotdot_root / ".default").exists()
+            assert not default.exists() and not default.is_symlink()
+            assert not user_bin.exists() and not user_bin.is_symlink()
+            assert not list(dotdot_root.glob(".nife-*"))
+            assert not list(user_bin.parent.glob(".nife-*"))
+        finally:
+            manager.destroy(manager.handle)
+
         foreign_root = extra_home / "data/uninstall-foreign-root"
         manager = Manager(lib, root=foreign_root)
         try:
@@ -661,6 +707,20 @@ def exercise_uninstall_marker_loss(lib, home):
             user_bin.unlink()
             user_bin.symlink_to(compiler)
             if os.geteuid() != 0:
+                mode = user_bin.parent.stat().st_mode
+                user_bin.parent.chmod(0o000)
+                try:
+                    error = request("uninstall", STABLE, fail=True)
+                    assert "Permission denied" in error, error
+                finally:
+                    user_bin.parent.chmod(mode)
+                assert stable.is_dir() and compiler.read_bytes() == STABLE.encode()
+                assert (stable / ".installed/compiler").is_file()
+                assert default.is_symlink() and default.samefile(compiler)
+                assert user_bin.is_symlink() and user_bin.samefile(compiler)
+                assert not (direct_root / ".default").exists()
+                assert not list(direct_root.glob(".nife-*"))
+                assert not list(user_bin.parent.glob(".nife-*"))
                 mode = (direct_root / "bin").stat().st_mode
                 (direct_root / "bin").chmod(0o555)
                 try:

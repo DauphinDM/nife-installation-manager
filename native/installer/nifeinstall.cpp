@@ -623,37 +623,89 @@ bool pathWithin(const fs::path &path, const fs::path &dir) {
     return !relative.empty() && *relative.begin() != "..";
 }
 
+void appendPathComponents(std::deque<fs::path> &pending, const fs::path &path) {
+    const auto root = path.root_path();
+    for (const auto &part : path) {
+        if (!root.empty() && part == root) continue;
+        pending.push_back(part);
+    }
+}
+
+void prependPathComponents(std::deque<fs::path> &pending, const fs::path &path) {
+    std::vector<fs::path> parts;
+    const auto root = path.root_path();
+    for (const auto &part : path) {
+        if (!root.empty() && part == root) continue;
+        parts.push_back(part);
+    }
+    for (auto it = parts.rbegin(); it != parts.rend(); ++it) pending.push_front(*it);
+}
+
 LinkResolution resolveSymlink(const fs::path &original, const fs::path &target,
                               const fs::path &stop = {}) {
-    fs::path current = (original.parent_path() / target).lexically_normal();
-    for (int expansions = 0; expansions < 40; ++expansions) {
-        if (!stop.empty() && current == stop) return {current, true};
-        bool replaced = false;
-        fs::path prefix;
-        for (auto it = current.begin(); it != current.end(); ++it) {
-            prefix /= *it;
-            std::error_code error;
-            auto status = fs::symlink_status(prefix, error);
-            if (error) {
-                if (error == std::errc::no_such_file_or_directory ||
-                    error == std::errc::not_a_directory)
-                    break;
-                return {current, false};
+    std::deque<fs::path> pending;
+    fs::path resolved;
+    if (target.is_absolute()) {
+        resolved = target.root_path();
+        appendPathComponents(pending, target);
+    } else {
+        if (original.is_absolute()) {
+            resolved = original.root_path();
+            appendPathComponents(pending, original.parent_path());
+        } else {
+            resolved = fs::current_path();
+            for (const auto &part : original.parent_path()) {
+                if (part != ".") pending.push_back(part);
             }
-            if (status.type() == fs::file_type::not_found || status.type() == fs::file_type::none)
-                break;
-            if (status.type() != fs::file_type::symlink) continue;
-            auto link = fs::read_symlink(prefix, error);
-            if (error) return {current, false};
-            fs::path next = prefix.parent_path() / link;
-            for (auto rest = std::next(it); rest != current.end(); ++rest) next /= *rest;
-            current = next.lexically_normal();
-            replaced = true;
-            break;
         }
-        if (!replaced) return {current, true};
+        appendPathComponents(pending, target);
     }
-    return {current, false};
+    auto lexicalFallback = [&](fs::path value) {
+        while (!pending.empty()) {
+            auto part = pending.front();
+            pending.pop_front();
+            if (part.empty() || part == ".") continue;
+            if (part == "..") {
+                value = value.parent_path();
+                continue;
+            }
+            value /= part;
+        }
+        return LinkResolution{value.lexically_normal(), true};
+    };
+    int expansions = 0;
+    while (!pending.empty()) {
+        auto part = pending.front();
+        pending.pop_front();
+        if (part.empty() || part == ".") continue;
+        if (part == "..") {
+            if (resolved != resolved.root_path()) resolved = resolved.parent_path();
+            continue;
+        }
+        auto candidate = resolved / part;
+        if (!stop.empty() && candidate == stop && pending.empty())
+            return {candidate.lexically_normal(), true};
+        std::error_code error;
+        auto status = fs::symlink_status(candidate, error);
+        if (error) {
+            if (error == std::errc::no_such_file_or_directory ||
+                error == std::errc::not_a_directory)
+                return lexicalFallback(candidate);
+            return {resolved, false};
+        }
+        if (status.type() == fs::file_type::not_found || status.type() == fs::file_type::none)
+            return lexicalFallback(candidate);
+        if (status.type() == fs::file_type::symlink) {
+            if (++expansions > 40) return {resolved, false};
+            auto link = fs::read_symlink(candidate, error);
+            if (error) return {resolved, false};
+            if (link.is_absolute()) resolved = link.root_path();
+            prependPathComponents(pending, link);
+            continue;
+        }
+        resolved = candidate;
+    }
+    return {resolved.lexically_normal(), true};
 }
 
 bool movedSymlinkOwned(const fs::path &moved, const fs::path &original, const fs::path &removed,
@@ -729,9 +781,12 @@ void clearOwnedDefaultLinks(const fs::path &root, const fs::path &version, const
         }
         std::error_code error;
         auto status = fs::symlink_status(user, error);
-        bool present = !error && status.type() != fs::file_type::not_found &&
-                       status.type() != fs::file_type::none;
-        if (present) {
+        if (error) {
+            if (error != std::errc::no_such_file_or_directory &&
+                error != std::errc::not_a_directory)
+                throw std::system_error(error, "Cannot inspect " + user.string());
+        } else if (status.type() != fs::file_type::not_found &&
+                   status.type() != fs::file_type::none) {
             local = std::make_unique<Stage>(user.parent_path());
             userBackup = local->path / "owned-nifec";
             if (moveEntry(user, userBackup)) {

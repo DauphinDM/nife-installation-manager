@@ -173,12 +173,14 @@ State/gating rules:
   the default release also clears it. When `.default` is missing or unreadable,
   uninstall clears only owned default artifacts pointing at the removed
   release: on Linux the root `bin/nifec` symlink only when its target chain
-  resolves into the removed version tree and `~/.local/bin/nifec` only when it
-  points at that root link or the removed version, preserving links to other
-  releases and external or unrelated paths; candidate root/user entries are
-  moved into staging with `RENAME_NOREPLACE` before verification and restored
-  without overwriting concurrent paths (or retained as backup with an error if
-  restoration is impossible). On Windows the candidate `bin/nifec.exe` entry is
+  resolves sequentially (expanding symlinks before applying `..`) into the
+  removed version tree and `~/.local/bin/nifec` only when it points at that
+  root link or the removed version, preserving links to other releases and
+  external or unrelated paths; candidate root/user entries are moved into
+  staging with `RENAME_NOREPLACE` before verification and restored without
+  overwriting concurrent paths (or retained as backup with an error if
+  restoration is impossible). Non-`ENOENT`/`ENOTDIR` user-link inspection
+  errors fail and roll back the removed version and staged root link. On Windows the candidate `bin/nifec.exe` entry is
   moved into transaction staging before byte comparison with the removed
   release compiler; it is removed only when the moved entry is a regular
   non-reparse file byte-identical to that compiler, while foreign, different,

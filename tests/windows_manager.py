@@ -425,17 +425,22 @@ def uninstall_checks(cli, drive, run):
     subprocess.run(["x86_64-w64-mingw32-g++", "-std=c++20", "-O2", "-static", "-municode",
                     REPO / "tests/windows_manager_link.cpp", "-o", link_helper], check=True)
     target = drive / "NifeUninstallReparseTarget.exe"
-    target.write_bytes(b"reparse-target")
+    target.write_bytes(b"compiler-stable")
     cli("--install", reparse_root, "1.0.0", "compiler")
     marker.unlink()
     compiler.unlink()
     run(link_helper, r"C:\Nife Uninstall Reparse\bin\nifec.exe",
         r"C:\NifeUninstallReparseTarget.exe")
+    run(link_helper, "--check", r"C:\Nife Uninstall Reparse\bin\nifec.exe",
+        r"C:\NifeUninstallReparseTarget.exe")
     entries = sorted(path.name for path in compiler.parent.iterdir())
     assert any(name.startswith("nifec.exe") for name in entries)
     cli("--uninstall", reparse_root, "1.0.0")
     assert not stable.exists() and not marker.exists()
+    run(link_helper, "--check", r"C:\Nife Uninstall Reparse\bin\nifec.exe",
+        r"C:\NifeUninstallReparseTarget.exe")
     assert sorted(path.name for path in compiler.parent.iterdir()) == entries
+    assert target.read_bytes() == b"compiler-stable"
     assert_no_staging(reparse_path)
 
     rollback_path = drive / "Nife Uninstall Rollback"

@@ -28,17 +28,19 @@ Marker-loss healing for repair/apply/default is already documented in
   - Linux moves the root `bin/nifec` entry (only when `bin` is a real
     directory) and a present `~/.local/bin/nifec` entry into staging with
     `renameat2(..., RENAME_NOREPLACE)` before inspecting the moved entry. The
-    moved symlink's raw target is resolved relative to its original location,
-    following symlink chains and intermediate directory symlinks (bounded 40
-    expansions, lexical fallback once a component is missing in the moved
-    removed tree). It is owned when the target resolves into the removed
-    `<root>/<version>` tree, or for the user link when it reaches the owned
-    root link path. Owned entries stay staged for commit cleanup; non-owned
-    foreign/different entries are restored to the original path with
-    `RENAME_NOREPLACE` without overwriting a concurrent path. Any failure rolls
-    back staged owned entries, publishes back the removed version, and retains
-    displaced foreign entries as backup with an error if restoration is
-    impossible.
+    moved symlink's raw target is resolved component-by-component relative to
+    its original location, expanding symlinks before applying `..` and following
+    intermediate directory symlinks (bounded 40 expansions, lexical fallback
+    only after a missing prefix in the moved removed tree). It is owned when
+    the target resolves into the removed `<root>/<version>` tree, or for the
+    user link when it reaches the owned root link path. Only `ENOENT`/`ENOTDIR`
+    count as an absent user link; other inspection errors fail the uninstall
+    so staged root link and removed version roll back. Owned entries stay
+    staged for commit cleanup; non-owned foreign/different entries are restored
+    to the original path with `RENAME_NOREPLACE` without overwriting a
+    concurrent path. Any failure rolls back staged owned entries, publishes
+    back the removed version, and retains displaced foreign entries as backup
+    with an error if restoration is impossible.
   - Windows moves `<root>/bin/nifec.exe` into transaction staging first via
     `replace(exe, {}, &backup)` (after checking `bin` is not a reparse point),
     then opens the moved entry and the moved release backup compiler with
@@ -105,6 +107,19 @@ python3 tests/manager.py --nife-dir /home/snobbledev/src/nife --build-dir /home/
     cases with staging cleanup.
   - Reran helper build, Linux helper tests, Windows manager/setup build + Wine
     tests, and full `tests/manager.py`; all passed.
+- Confirmation review hardening of `ec04b8e`:
+  - Linux path resolution processes components sequentially, expanding symlinks
+    before applying `..` and falling back to lexical handling only after a
+    missing prefix; tests cover external `alias/..` preservation and owned
+    `alias/..` clearing.
+  - User-link inspection treats only `ENOENT`/`ENOTDIR` as absent; other errors
+    fail and roll back staged root link/removed version; test covers an
+    unreadable user-link parent directory rollback.
+  - Windows reparse uninstall regression now uses a target with byte-identical
+    compiler bytes and asserts the entry remains a reparse point whose resolved
+    target and target bytes are unchanged with no marker/staging.
+  - Reran Linux helper build + tests, Windows manager/setup build + Wine tests,
+    and full `tests/manager.py`; all passed.
 - Limits: Windows runtime verification remains under Wine; native Windows
   UAC/GUI not exercised. Marker-loss ownership is conservative (target-chain
   checks on Linux, exact byte equality on Windows), so unrelated paths are
