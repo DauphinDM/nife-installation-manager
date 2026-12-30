@@ -109,15 +109,22 @@ State/gating rules:
 - A failed or malformed snapshot/refresh response keeps its error banner and
   error status pinned across refresh progress events, the paired response, and
   catalog recovery; the catalog reload only restores component gating, while a
-  later successful refresh or release selection clears the error. Invalid,
-  oversized, or apply-failed catalog responses also set status
-  `Could not load components`. Operation success messages stay pinned with the
-  old banner hidden across their catalog reload. An invalid, oversized, or
-  apply-failed snapshot response after an operation keeps the prior snapshot,
-  root, and catalog, sets the error banner and status `Could not read installed
-  versions`, hides progress, and re-enables actions without reloading the
-  catalog. Every snapshot failure branch re-renders the UI so progress and lock
-  state do not stay stale.
+  later successful refresh or release selection clears the error. Clicking the
+  already-selected release card clears a pinned error lock and banner and
+  restores `Ready` when the catalog is healthy without sending a helper request;
+  when the catalog failed or is missing for the selected release, it retries
+  the catalog request for that release and keeps uninstall disarmed and
+  re-rendered. A pinned operation success status is preserved instead of being
+  replaced by `Ready`. Invalid, oversized, or apply-failed catalog responses
+  also set status `Could not load components`. Dismissing the banner hides only
+  the banner; the error status stays pinned until refresh or release selection
+  resolves it. Operation success messages stay pinned with the old banner
+  hidden across their catalog reload. An invalid, oversized, or apply-failed
+  snapshot response after an operation keeps the prior snapshot, root, and
+  catalog, sets the error banner and status `Could not read installed versions`,
+  hides progress, and re-enables actions without reloading the catalog. Every
+  snapshot failure branch re-renders the UI so progress and lock state do not
+  stay stale.
 - `install` requires a ready catalog and at least one selected component; its
   label is `Apply changes` when the selected release is installed.
 - `repair`, `uninstall`, and `set-default` are hidden unless the selected release

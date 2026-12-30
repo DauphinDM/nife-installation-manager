@@ -79,7 +79,8 @@ public i32 Main() {
     buffer emptySnapshot = Str.ToBuffer("{\"id\":20,\"ok\":true,\"data\":{\"root\":\"/home/test/.local/share/nife\",\"defaultVersion\":\"\",\"installed\":[]}}");
 
     mut MC.State s = MC.NewState();
-    if (s.SelectedSlot != -1 || s.CatalogState != MC.CatalogNone || !s.Components[0].Standard || !s.Components[0].Shown || s.Components[5].Standard || s.Components[5].Shown) { return 1; }
+    if (s.SelectedSlot != -1 || s.CatalogState != MC.CatalogNone || s.StatusLocked || s.StatusError ||
+        !s.Components[0].Standard || !s.Components[0].Shown || s.Components[5].Standard || s.Components[5].Shown) { return 1; }
     if (MC.CanRefresh(s) || MC.CanInstall(s) || MC.CanOpenFolder(s)) { return 2; }
     s.HelperReady = true;
     if (!MC.CanRefresh(s) || MC.CanInstall(s)) { return 3; }

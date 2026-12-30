@@ -369,7 +369,22 @@ private void ShowHelperUnavailable(u64 host, ref MC.State s, in buffer raw, i32 
         ShowBannerStatic(host, ref s, "Installer helper unavailable", ref cmd, ref token);
     }
     SendUpdateStatic(host, "status-text", "Installer helper unavailable", ref cmd, ref token);
+    LockErrorStatus(ref s);
+}
+
+private void LockErrorStatus(ref MC.State s) {
     s.StatusLocked = true;
+    s.StatusError = true;
+}
+
+private void LockSuccessStatus(ref MC.State s) {
+    s.StatusLocked = true;
+    s.StatusError = false;
+}
+
+private void UnlockStatus(ref MC.State s) {
+    s.StatusLocked = false;
+    s.StatusError = false;
 }
 
 private void SetStatusStatic(u64 host, str text, ref buffer cmd, ref buffer token) {
@@ -711,7 +726,7 @@ private bool SendHelperRequest(u64 host, u64 helper, ref MC.State s, i32 id, i32
     if (requestLength <= 0) {
         MC.CancelPending(ref s, id);
         ShowBannerStatic(host, ref s, "Could not build installer request", ref cmd, ref token);
-        s.StatusLocked = true;
+        LockErrorStatus(ref s);
         return false;
     }
     mut i32 sent = 0;
@@ -719,7 +734,7 @@ private bool SendHelperRequest(u64 host, u64 helper, ref MC.State s, i32 id, i32
     if (sent < 0) {
         MC.CancelPending(ref s, id);
         ShowBannerStatic(host, ref s, "Could not send request to installer helper", ref cmd, ref token);
-        s.StatusLocked = true;
+        LockErrorStatus(ref s);
         return false;
     }
     return true;
@@ -731,12 +746,12 @@ private bool StartSimpleRequest(u64 host, u64 helper, ref MC.State s, i32 kind, 
     i32 id = MC.BeginPending(ref s, kind, s.SelectedSlot, MC.ModeInstall);
     if (id == 0) {
         ShowBannerStatic(host, ref s, "Too many pending requests", ref cmd, ref token);
-        s.StatusLocked = true;
+        LockErrorStatus(ref s);
         return false;
     }
     i32 length = MC.BuildRequestSimple(ref requestBuf, id, command);
     if (!SendHelperRequest(host, helper, ref s, id, length, ref requestBuf, ref cmd, ref token)) { return false; }
-    s.StatusLocked = false;
+    UnlockStatus(ref s);
     SendProgress(host, 0, ref cmd);
     return true;
 }
@@ -748,18 +763,18 @@ private bool StartVersionRequest(u64 host, u64 helper, ref MC.State s, i32 kind,
     mut MC.Span version = MC.EmptySpan();
     if (!MC.RequestVersionForSelected(s, in releasesDoc, ref version)) {
         ShowBannerStatic(host, ref s, "Select a release first", ref cmd, ref token);
-        s.StatusLocked = true;
+        LockErrorStatus(ref s);
         return false;
     }
     i32 id = MC.BeginPending(ref s, kind, s.SelectedSlot, MC.ModeInstall);
     if (id == 0) {
         ShowBannerStatic(host, ref s, "Too many pending requests", ref cmd, ref token);
-        s.StatusLocked = true;
+        LockErrorStatus(ref s);
         return false;
     }
     i32 length = MC.BuildRequestVersion(ref requestBuf, id, command, in releasesDoc, version);
     if (!SendHelperRequest(host, helper, ref s, id, length, ref requestBuf, ref cmd, ref token)) { return false; }
-    s.StatusLocked = false;
+    UnlockStatus(ref s);
     SendProgress(host, 0, ref cmd);
     SetStatusParts(host, statusPrefix, in releasesDoc, version, statusSuffix, ref cmd, ref token);
     return true;
@@ -772,12 +787,12 @@ private bool StartInstallRequest(u64 host, u64 helper, ref MC.State s, in buffer
     i32 id = MC.BeginPending(ref s, MC.PendingInstall, s.SelectedSlot, mode);
     if (id == 0) {
         ShowBannerStatic(host, ref s, "Too many pending requests", ref cmd, ref token);
-        s.StatusLocked = true;
+        LockErrorStatus(ref s);
         return false;
     }
     i32 length = MC.BuildRequestInstall(ref requestBuf, id, in releasesDoc, in catalogDoc, s);
     if (!SendHelperRequest(host, helper, ref s, id, length, ref requestBuf, ref cmd, ref token)) { return false; }
-    s.StatusLocked = false;
+    UnlockStatus(ref s);
     SendProgress(host, 0, ref cmd);
     mut MC.Span version = s.Releases[s.SelectedSlot].Id;
     if (mode == MC.ModeModify) {
@@ -800,7 +815,7 @@ private bool StartCatalogRequest(u64 host, u64 helper, ref MC.State s, in buffer
     if (id == 0) {
         s.CatalogState = MC.CatalogError;
         ShowBannerStatic(host, ref s, "Too many pending requests", ref cmd, ref token);
-        s.StatusLocked = true;
+        LockErrorStatus(ref s);
         return false;
     }
     i32 length = MC.BuildRequestVersion(ref requestBuf, id, "catalog", in releasesDoc, version);
@@ -829,7 +844,7 @@ private void FailRefreshResponse(u64 host, u64 helper, ref MC.State s, str banne
                                  ref buffer requestBuf, ref buffer cmd, ref buffer token, ref buffer decoded) {
     ShowBannerStatic(host, ref s, bannerText, ref cmd, ref token);
     SetStatusStatic(host, "Could not load releases", ref cmd, ref token);
-    s.StatusLocked = true;
+    LockErrorStatus(ref s);
     MaybeRequestCatalog(host, helper, ref s, in releasesDoc, ref requestBuf, ref cmd, ref token);
     RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
 }
@@ -839,7 +854,7 @@ private void FailSnapshotResponse(u64 host, ref MC.State s, str bannerText,
                                   ref buffer cmd, ref buffer token, ref buffer decoded) {
     ShowBannerStatic(host, ref s, bannerText, ref cmd, ref token);
     SetStatusStatic(host, "Could not read installed versions", ref cmd, ref token);
-    s.StatusLocked = true;
+    LockErrorStatus(ref s);
     RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
 }
 
@@ -912,7 +927,7 @@ private void HandleFailure(u64 host, u64 helper, ref MC.State s, i32 kind, i32 s
     } else {
         SetStatusStatic(host, "Could not open the install folder", ref cmd, ref token);
     }
-    s.StatusLocked = true;
+    LockErrorStatus(ref s);
     if (kind == MC.PendingRefresh) {
         MaybeRequestCatalog(host, helper, ref s, in releasesDoc, ref requestBuf, ref cmd, ref token);
     }
@@ -924,7 +939,7 @@ private void HandleHelperMessage(u64 host, u64 helper, ref MC.State s, in buffer
                                  ref buffer requestBuf, ref buffer cmd, ref buffer token, ref buffer decoded) {
     if (!Json.IsValidRange(in msg, 0, msgLength)) {
         ShowBannerStatic(host, ref s, "Installer helper returned malformed JSON", ref cmd, ref token);
-        s.StatusLocked = true;
+        LockErrorStatus(ref s);
         return;
     }
     mut MC.Span eventSpan = MC.EmptySpan();
@@ -980,7 +995,7 @@ private void HandleHelperMessage(u64 host, u64 helper, ref MC.State s, in buffer
                                  ref cmd, ref token, ref decoded);
             return;
         }
-        if (s.StatusLocked && MC.HasPendingKind(s, MC.PendingRefresh)) { s.StatusLocked = false; }
+        if (s.StatusLocked && MC.HasPendingKind(s, MC.PendingRefresh)) { UnlockStatus(ref s); }
         if (!s.StatusLocked) { HideBanner(host, ref s, ref cmd); }
         MaybeRequestCatalog(host, helper, ref s, in releasesDoc, ref requestBuf, ref cmd, ref token);
         RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
@@ -1009,7 +1024,7 @@ private void HandleHelperMessage(u64 host, u64 helper, ref MC.State s, in buffer
         if (previousSelectionLength > 0) {
             MC.SelectReleaseByIdBytes(ref s, in releasesDoc, in decoded, previousSelectionLength);
         }
-        if (s.StatusLocked && MC.HasPendingKind(s, MC.PendingSnapshot)) { s.StatusLocked = false; }
+        if (s.StatusLocked && MC.HasPendingKind(s, MC.PendingSnapshot)) { UnlockStatus(ref s); }
         if (!s.StatusLocked) { HideBanner(host, ref s, ref cmd); }
         MaybeRequestCatalog(host, helper, ref s, in releasesDoc, ref requestBuf, ref cmd, ref token);
         RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
@@ -1020,7 +1035,7 @@ private void HandleHelperMessage(u64 host, u64 helper, ref MC.State s, in buffer
             s.CatalogState = MC.CatalogError;
             ShowBannerStatic(host, ref s, "Components response was invalid", ref cmd, ref token);
             SetStatusStatic(host, "Could not load components", ref cmd, ref token);
-            s.StatusLocked = true;
+            LockErrorStatus(ref s);
             RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
             return;
         }
@@ -1029,7 +1044,7 @@ private void HandleHelperMessage(u64 host, u64 helper, ref MC.State s, in buffer
             s.CatalogState = MC.CatalogError;
             ShowBannerStatic(host, ref s, "Catalog response was too large", ref cmd, ref token);
             SetStatusStatic(host, "Could not load components", ref cmd, ref token);
-            s.StatusLocked = true;
+            LockErrorStatus(ref s);
             RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
             return;
         }
@@ -1039,7 +1054,7 @@ private void HandleHelperMessage(u64 host, u64 helper, ref MC.State s, in buffer
             s.CatalogState = MC.CatalogError;
             ShowBannerStatic(host, ref s, "Components response was invalid", ref cmd, ref token);
             SetStatusStatic(host, "Could not load components", ref cmd, ref token);
-            s.StatusLocked = true;
+            LockErrorStatus(ref s);
             RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
             return;
         }
@@ -1049,7 +1064,7 @@ private void HandleHelperMessage(u64 host, u64 helper, ref MC.State s, in buffer
     } else if (kind == MC.PendingOpenFolder) {
         HideBanner(host, ref s, ref cmd);
         SetStatusStatic(host, "Opened the install folder", ref cmd, ref token);
-        s.StatusLocked = true;
+        LockSuccessStatus(ref s);
         RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
     } else {
         if (!MC.SnapshotResponseValid(in msg, msgLength)) {
@@ -1095,7 +1110,7 @@ private void HandleHelperMessage(u64 host, u64 helper, ref MC.State s, in buffer
             SetStatusParts(host, "Nife ", in releasesDoc, version, " is now the default", ref cmd, ref token);
         }
         SendProgress(host, 100, ref cmd);
-        s.StatusLocked = true;
+        LockSuccessStatus(ref s);
         MaybeRequestCatalog(host, helper, ref s, in releasesDoc, ref requestBuf, ref cmd, ref token);
         RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
     }
@@ -1172,10 +1187,26 @@ private void HandleUiMessage(u64 host, u64 helper, ref MC.State s, in buffer msg
             if (!ParseReleaseSlotId(in msg, idSpan, ref slot)) { return; }
             if (!MC.CanSelectRelease(s, slot)) { return; }
             if (!MC.SelectSlot(ref s, slot)) {
-                RenderActions(host, s, ref cmd, ref token);
+                mut bool recovered = false;
+                if (s.StatusLocked && s.StatusError) {
+                    UnlockStatus(ref s);
+                    HideBanner(host, ref s, ref cmd);
+                    recovered = true;
+                }
+                if (!MC.CatalogIsReady(s)) {
+                    MC.ResetCatalog(ref s);
+                    MaybeRequestCatalog(host, helper, ref s, in releasesDoc, ref requestBuf, ref cmd, ref token);
+                    recovered = true;
+                }
+                if (!recovered) {
+                    RenderActions(host, s, ref cmd, ref token);
+                    return;
+                }
+                RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
+                FinishIdleStatus(host, s, ref cmd, ref token);
                 return;
             }
-            s.StatusLocked = false;
+            UnlockStatus(ref s);
             MaybeRequestCatalog(host, helper, ref s, in releasesDoc, ref requestBuf, ref cmd, ref token);
             RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
             return;

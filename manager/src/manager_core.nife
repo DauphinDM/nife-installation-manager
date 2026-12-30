@@ -97,6 +97,7 @@ public struct State {
     public i32 CatalogLen;
     public bool Started;
     public bool StatusLocked;
+    public bool StatusError;
     public bool HelperReady;
     public [i32; 64] Filter;
     public i32 FilterLength;
@@ -122,7 +123,7 @@ public State NewState() {
     mut [i32; 64] filter = [0; 64];
     return State([EmptyRelease(); 8], -1, -1, components, 0, 0, CatalogNone, -1, 0,
                  [EmptyPending(); 16], 1, false, false, EmptySpan(), false, EmptySpan(),
-                 false, false, 0, 0, 0, 0, false, false, false, filter, 0);
+                 false, false, 0, 0, 0, 0, false, false, false, false, filter, 0);
 }
 
 public bool AppendText(ref buffer out, ref i32 pos, str text) {
