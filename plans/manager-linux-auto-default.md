@@ -35,6 +35,10 @@ with `Set default` visible until the user clicks it.
 - Make `setDefault` preflight bin/link/marker safety and back up the old
   marker, old root link, and user link state so failures restore the prior
   default before the outer `publish` rollback removes/restores the version.
+- For an absent `~/.local/bin/nifec`, create the symlink directly with
+  `create_symlink` so a racing path causes `EEXIST` and rolls back instead of
+  being overwritten; keep staged atomic replacement only for an existing
+  managed link pointing into the root.
 - Reuse `publish` rollback for install, repair, and uninstall so a failed
   default publish never leaves the version installed.
 

@@ -556,14 +556,21 @@ void setDefault(const fs::path &root, const string &id) {
         std::unique_ptr<Stage> local;
         if (userManaged || userAbsent) {
             fs::create_directories(user.parent_path());
-            local = std::make_unique<Stage>(user.parent_path());
-            fs::create_symlink(link, local->path / "nifec");
+            if (userManaged) {
+                local = std::make_unique<Stage>(user.parent_path());
+                fs::create_symlink(link, local->path / "nifec");
+            }
         }
         fs::rename(stage->path / "nifec", link);
         linkChanged = true;
         fs::rename(stage->path / "default", marker);
         markerChanged = true;
-        if (local) fs::rename(local->path / "nifec", user);
+        if (userManaged) {
+            fs::rename(local->path / "nifec", user);
+        } else if (userAbsent) {
+            // Do not clobber a path that raced into place after preflight.
+            fs::create_symlink(link, user);
+        }
     } catch (...) {
         std::exception_ptr failure = std::current_exception();
         bool restored = true;
