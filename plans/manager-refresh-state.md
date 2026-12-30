@@ -69,3 +69,24 @@ helper responses before overwriting active documents.
   release id; missing or mismatched versions are treated as invalid.
 - Invalid responses preserve previously loaded state but still lock status with
   an error banner, matching existing failure behavior.
+
+## Follow-up review fixes
+
+- Validators now check response shapes deeply: snapshot requires string `root`,
+  string-or-null `defaultVersion`, and object installed entries with non-empty
+  string `id` and string-array `components`; releases require object items with
+  non-empty string `id` and string-typed optional fields; catalogs require
+  object items with non-empty string `id`, typed optional fields, and valid
+  `requires` string arrays when present.
+- Malformed or oversized refresh responses now set `Could not load releases`
+  and trigger `MaybeRequestCatalog` (via `FailRefreshResponse`) instead of
+  returning with catalog state stranded.
+- Stale catalog responses reset a mismatched loading/ready catalog before
+  requesting the catalog for the current selection.
+- Added `tests/apps/manager_host_probe.nife` and `check_host_probe` in
+  `tests/manager.py`: fake Neat/nifeinstall shared libraries capture UI commands
+  and helper requests while fixture responses drive `HandleHelperMessage`
+  through refresh selection restoration, deferred catalog loading, stale and
+  wrong-version catalog rejection, and invalid/oversized snapshot, release,
+  and catalog recovery. Replaced the earlier substring-only wiring assertions
+  with this behavioral probe.

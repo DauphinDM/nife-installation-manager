@@ -477,6 +477,22 @@ public i32 Main() {
     refreshState.CatalogLen = Buffer.Length(in wrongVersionCatalog);
     if (MC.ApplyCatalog(ref refreshState, in wrongVersionCatalog, in trimmedReleases)) { return 197; }
     if (refreshState.CatalogState == MC.CatalogReady || refreshState.ValidComponents != 0) { return 198; }
+    buffer nullDefaultSnapshot = Str.ToBuffer("{\"id\":70,\"ok\":true,\"data\":{\"root\":\"/tmp/nife\",\"defaultVersion\":null,\"installed\":[]}}");
+    if (!MC.SnapshotResponseValid(in nullDefaultSnapshot, Buffer.Length(in nullDefaultSnapshot))) { return 199; }
+    buffer badSnapshotDefault = Str.ToBuffer("{\"id\":70,\"ok\":true,\"data\":{\"root\":\"/tmp/nife\",\"defaultVersion\":7,\"installed\":[]}}");
+    if (MC.SnapshotResponseValid(in badSnapshotDefault, Buffer.Length(in badSnapshotDefault))) { return 200; }
+    buffer badSnapshotEntry = Str.ToBuffer("{\"id\":70,\"ok\":true,\"data\":{\"root\":\"/tmp/nife\",\"defaultVersion\":\"\",\"installed\":[{\"name\":\"missing\"}]}}");
+    if (MC.SnapshotResponseValid(in badSnapshotEntry, Buffer.Length(in badSnapshotEntry))) { return 201; }
+    buffer badSnapshotComponents = Str.ToBuffer("{\"id\":70,\"ok\":true,\"data\":{\"root\":\"/tmp/nife\",\"defaultVersion\":\"\",\"installed\":[{\"id\":\"0.8.1\",\"components\":\"compiler\"}]}}");
+    if (MC.SnapshotResponseValid(in badSnapshotComponents, Buffer.Length(in badSnapshotComponents))) { return 202; }
+    buffer badReleaseItem = Str.ToBuffer("{\"id\":71,\"ok\":true,\"data\":{\"releases\":[{\"title\":\"No id\"}]}}");
+    if (MC.ReleasesResponseValid(in badReleaseItem, Buffer.Length(in badReleaseItem))) { return 203; }
+    buffer badReleaseField = Str.ToBuffer("{\"id\":71,\"ok\":true,\"data\":{\"releases\":[{\"id\":\"0.8.1\",\"title\":7}]}}");
+    if (MC.ReleasesResponseValid(in badReleaseField, Buffer.Length(in badReleaseField))) { return 204; }
+    buffer badCatalogItem = Str.ToBuffer("{\"id\":72,\"ok\":true,\"data\":{\"version\":\"0.8.1\",\"components\":[{\"name\":\"No id\"}]}}");
+    if (MC.CatalogResponseValid(in badCatalogItem, Buffer.Length(in badCatalogItem))) { return 205; }
+    buffer badCatalogField = Str.ToBuffer("{\"id\":72,\"ok\":true,\"data\":{\"version\":\"0.8.1\",\"components\":[{\"id\":\"compiler\",\"installed\":\"yes\"}]}}");
+    if (MC.CatalogResponseValid(in badCatalogField, Buffer.Length(in badCatalogField))) { return 206; }
 
     Console.WriteLine("manager-core: ok");
     return 0;

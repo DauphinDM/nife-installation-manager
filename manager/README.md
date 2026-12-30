@@ -94,11 +94,14 @@ State/gating rules:
   default, an installed release, a stable release, then the first release.
 - Helper responses are validated before replacing active snapshot, release, or
   catalog documents; malformed snapshot/release responses preserve the prior
-  loaded state and show an error. Catalog responses must carry a `version`
-  matching the selected release id.
+  loaded state and show an error. Snapshot responses require a string `root`,
+  string-or-null `defaultVersion`, and installed entries with string `id` and
+  string-array `components`; release entries require string `id`; catalog
+  entries require string `id` and a catalog `version` matching the selected
+  release id.
 - Catalog loading waits while a refresh is pending, ignores a catalog response
-  for a different selected slot, and reloads the catalog after a failed refresh
-  so component gating recovers.
+  for a different selected slot, and reloads the catalog after a failed or
+  malformed/oversized refresh response so component gating recovers.
 - `install` requires a ready catalog and at least one selected component; its
   label is `Apply changes` when the selected release is installed.
 - `repair`, `uninstall`, and `set-default` are hidden unless the selected release
@@ -191,8 +194,11 @@ python3 tests/manager.py \
 
 The test validates the UI markup/CSS with `tools/neat/neat.py`, a native
 `neat_doc` layout probe (hidden slots/containers, root size, required ids,
-filter input), and a host-command parser probe (batched `ids`, progress
-`value`, update/checked/disabled fields), builds the Linux app, verifies staged
+filter input), a host-command parser probe (batched `ids`, progress
+`value`, update/checked/disabled fields), and a host-message behavior probe
+using fake Neat/helper libraries and fixture helper responses (refresh
+selection restoration, stale/wrong-version catalog rejection, invalid and
+oversized response recovery), builds the Linux app, verifies staged
 helpers and that no `libnifeweb.so` is linked or staged, compiles/runs
 `tests/apps/manager_core.nife` on Linux and under Wine, checks Windows
 app compilation when a Windows `neatui.dll` directory is provided, runs the

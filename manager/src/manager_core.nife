@@ -244,6 +244,30 @@ public bool DocumentValid(in buffer doc, i32 length) {
     return Json.IsValidRange(in doc, 0, length);
 }
 
+private bool OptionalStringField(in buffer doc, i32 start, i32 length, str key) {
+    mut Span field = EmptySpan();
+    if (!FieldIn(in doc, start, length, key, ref field)) { return true; }
+    return SpanIsString(in doc, field);
+}
+
+private bool OptionalBoolField(in buffer doc, i32 start, i32 length, str key) {
+    mut Span field = EmptySpan();
+    if (!FieldIn(in doc, start, length, key, ref field)) { return true; }
+    return SpanRawEquals(in doc, field, "true") || SpanRawEquals(in doc, field, "false");
+}
+
+private bool StringArrayValid(in buffer doc, Span span) {
+    mut i32 count = 0;
+    if (!ArrayLength(in doc, span, ref count)) { return false; }
+    mut i32 i = 0;
+    while (i < count) {
+        mut Span item = EmptySpan();
+        if (!ArrayItem(in doc, span, i, ref item) || !SpanIsString(in doc, item)) { return false; }
+        i += 1;
+    }
+    return true;
+}
+
 public bool ReleasesResponseValid(in buffer doc, i32 length) {
     if (!DocumentValid(in doc, length)) { return false; }
     mut Span data = EmptySpan();
@@ -251,7 +275,24 @@ public bool ReleasesResponseValid(in buffer doc, i32 length) {
     mut Span releases = EmptySpan();
     if (!FieldIn(in doc, data.Offset, data.Length, "releases", ref releases)) { return false; }
     mut i32 count = 0;
-    return ArrayLength(in doc, releases, ref count);
+    if (!ArrayLength(in doc, releases, ref count)) { return false; }
+    mut i32 i = 0;
+    while (i < count) {
+        mut Span item = EmptySpan();
+        if (!ArrayItem(in doc, releases, i, ref item)) { return false; }
+        mut Span id = EmptySpan();
+        if (!FieldIn(in doc, item.Offset, item.Length, "id", ref id) ||
+            !SpanIsString(in doc, id) || SpanStringEmpty(in doc, id)) {
+            return false;
+        }
+        if (!OptionalStringField(in doc, item.Offset, item.Length, "title") ||
+            !OptionalStringField(in doc, item.Offset, item.Length, "notes") ||
+            !OptionalStringField(in doc, item.Offset, item.Length, "channel")) {
+            return false;
+        }
+        i += 1;
+    }
+    return true;
 }
 
 public bool SnapshotResponseValid(in buffer doc, i32 length) {
@@ -259,8 +300,36 @@ public bool SnapshotResponseValid(in buffer doc, i32 length) {
     mut Span data = EmptySpan();
     if (!FieldIn(in doc, 0, length, "data", ref data)) { return false; }
     mut Span root = EmptySpan();
-    if (!FieldIn(in doc, data.Offset, data.Length, "root", ref root)) { return false; }
-    return SpanIsString(in doc, root);
+    if (!FieldIn(in doc, data.Offset, data.Length, "root", ref root) || !SpanIsString(in doc, root)) {
+        return false;
+    }
+    mut Span defaultVersion = EmptySpan();
+    if (!FieldIn(in doc, data.Offset, data.Length, "defaultVersion", ref defaultVersion)) { return false; }
+    if (!SpanIsString(in doc, defaultVersion) && !SpanRawEquals(in doc, defaultVersion, "null")) {
+        return false;
+    }
+    mut Span installed = EmptySpan();
+    if (!FieldIn(in doc, data.Offset, data.Length, "installed", ref installed)) { return false; }
+    mut i32 count = 0;
+    if (!ArrayLength(in doc, installed, ref count)) { return false; }
+    mut i32 i = 0;
+    while (i < count) {
+        mut Span item = EmptySpan();
+        if (!ArrayItem(in doc, installed, i, ref item)) { return false; }
+        mut Span id = EmptySpan();
+        if (!FieldIn(in doc, item.Offset, item.Length, "id", ref id) ||
+            !SpanIsString(in doc, id) || SpanStringEmpty(in doc, id)) {
+            return false;
+        }
+        mut Span components = EmptySpan();
+        if (!FieldIn(in doc, item.Offset, item.Length, "components", ref components) ||
+            !StringArrayValid(in doc, components)) {
+            return false;
+        }
+        if (!OptionalBoolField(in doc, item.Offset, item.Length, "isDefault")) { return false; }
+        i += 1;
+    }
+    return true;
 }
 
 public bool CatalogResponseValid(in buffer doc, i32 length) {
@@ -268,13 +337,37 @@ public bool CatalogResponseValid(in buffer doc, i32 length) {
     mut Span data = EmptySpan();
     if (!FieldIn(in doc, 0, length, "data", ref data)) { return false; }
     mut Span version = EmptySpan();
-    if (!FieldIn(in doc, data.Offset, data.Length, "version", ref version) || !SpanIsString(in doc, version)) {
+    if (!FieldIn(in doc, data.Offset, data.Length, "version", ref version) ||
+        !SpanIsString(in doc, version) || SpanStringEmpty(in doc, version)) {
         return false;
     }
     mut Span components = EmptySpan();
     if (!FieldIn(in doc, data.Offset, data.Length, "components", ref components)) { return false; }
     mut i32 count = 0;
-    return ArrayLength(in doc, components, ref count);
+    if (!ArrayLength(in doc, components, ref count)) { return false; }
+    mut i32 i = 0;
+    while (i < count) {
+        mut Span item = EmptySpan();
+        if (!ArrayItem(in doc, components, i, ref item)) { return false; }
+        mut Span id = EmptySpan();
+        if (!FieldIn(in doc, item.Offset, item.Length, "id", ref id) ||
+            !SpanIsString(in doc, id) || SpanStringEmpty(in doc, id)) {
+            return false;
+        }
+        if (!OptionalStringField(in doc, item.Offset, item.Length, "name") ||
+            !OptionalStringField(in doc, item.Offset, item.Length, "description") ||
+            !OptionalStringField(in doc, item.Offset, item.Length, "group") ||
+            !OptionalBoolField(in doc, item.Offset, item.Length, "installed")) {
+            return false;
+        }
+        mut Span requires = EmptySpan();
+        if (FieldIn(in doc, item.Offset, item.Length, "requires", ref requires) &&
+            !StringArrayValid(in doc, requires)) {
+            return false;
+        }
+        i += 1;
+    }
+    return true;
 }
 
 public bool FieldIn(in buffer doc, i32 start, i32 length, str key, ref Span span) {

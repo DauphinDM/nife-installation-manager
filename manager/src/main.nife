@@ -824,6 +824,16 @@ private void MaybeRequestCatalog(u64 host, u64 helper, ref MC.State s, in buffer
     StartCatalogRequest(host, helper, ref s, in releasesDoc, ref requestBuf, ref cmd, ref token);
 }
 
+private void FailRefreshResponse(u64 host, u64 helper, ref MC.State s, str bannerText,
+                                 in buffer releasesDoc, in buffer snapshotDoc, in buffer catalogDoc,
+                                 ref buffer requestBuf, ref buffer cmd, ref buffer token, ref buffer decoded) {
+    ShowBannerStatic(host, ref s, bannerText, ref cmd, ref token);
+    SetStatusStatic(host, "Could not load releases", ref cmd, ref token);
+    s.StatusLocked = true;
+    MaybeRequestCatalog(host, helper, ref s, in releasesDoc, ref requestBuf, ref cmd, ref token);
+    RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
+}
+
 private void FinishIdleStatus(u64 host, in MC.State s, ref buffer cmd, ref buffer token) {
     if (!MC.HasPending(s) && !s.StatusLocked) {
         SendUpdateStatic(host, "status-text", "Ready", ref cmd, ref token);
@@ -931,6 +941,10 @@ private void HandleHelperMessage(u64 host, u64 helper, ref MC.State s, in buffer
     bool ok = MC.FieldIn(in msg, 0, msgLength, "ok", ref okSpan) && MC.SpanRawEquals(in msg, okSpan, "true");
     MC.RemovePending(ref s, pendingIndex);
     if (kind == MC.PendingCatalog && (slot != s.SelectedSlot || s.CatalogSlot != slot)) {
+        if ((s.CatalogState == MC.CatalogLoading || s.CatalogState == MC.CatalogReady) &&
+            s.CatalogSlot != s.SelectedSlot) {
+            MC.ResetCatalog(ref s);
+        }
         MaybeRequestCatalog(host, helper, ref s, in releasesDoc, ref requestBuf, ref cmd, ref token);
         RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
         return;
@@ -968,23 +982,24 @@ private void HandleHelperMessage(u64 host, u64 helper, ref MC.State s, in buffer
         FinishIdleStatus(host, s, ref cmd, ref token);
     } else if (kind == MC.PendingRefresh) {
         if (!MC.ReleasesResponseValid(in msg, msgLength)) {
-            ShowBannerStatic(host, ref s, "Releases response was invalid", ref cmd, ref token);
-            s.StatusLocked = true;
-            RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
+            FailRefreshResponse(host, helper, ref s, "Releases response was invalid",
+                                in releasesDoc, in snapshotDoc, in catalogDoc,
+                                ref requestBuf, ref cmd, ref token, ref decoded);
             return;
         }
         mut i32 previousSelectionLength = MC.DecodeSelectedReleaseId(s, in releasesDoc, ref decoded);
         if (!Buffer.Copy(in msg, 0, ref releasesDoc, 0, msgLength)) {
-            ShowBannerStatic(host, ref s, "Releases response was too large", ref cmd, ref token);
-            s.StatusLocked = true;
+            FailRefreshResponse(host, helper, ref s, "Releases response was too large",
+                                in releasesDoc, in snapshotDoc, in catalogDoc,
+                                ref requestBuf, ref cmd, ref token, ref decoded);
             return;
         }
         s.ReleasesLen = msgLength;
         s.StatusLocked = false;
         if (!MC.ApplyReleases(ref s, in releasesDoc, in snapshotDoc)) {
-            ShowBannerStatic(host, ref s, "Releases response was invalid", ref cmd, ref token);
-            s.StatusLocked = true;
-            RenderAll(host, ref s, in releasesDoc, in snapshotDoc, in catalogDoc, ref cmd, ref token, ref decoded);
+            FailRefreshResponse(host, helper, ref s, "Releases response was invalid",
+                                in releasesDoc, in snapshotDoc, in catalogDoc,
+                                ref requestBuf, ref cmd, ref token, ref decoded);
             return;
         }
         if (previousSelectionLength > 0) {

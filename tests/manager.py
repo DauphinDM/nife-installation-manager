@@ -219,32 +219,6 @@ def check_sources() -> None:
                    "BuildLibrariesHeadingToken", "CountGroupComponents"):
         if f"public bool {helper}(" not in core_src and f"public i32 {helper}(" not in core_src and f"public void {helper}(" not in core_src:
             raise AssertionError(f"manager_core.nife is missing {helper}")
-    for helper in ("ReleasesResponseValid", "SnapshotResponseValid", "CatalogResponseValid",
-                   "DecodeSelectedReleaseId", "FindReleaseSlotByIdBytes", "SelectReleaseByIdBytes"):
-        if f" {helper}(" not in core_src:
-            raise AssertionError(f"manager_core.nife is missing {helper}")
-    for helper in ("ReleasesResponseValid", "SnapshotResponseValid", "CatalogResponseValid",
-                   "DecodeSelectedReleaseId", "SelectReleaseByIdBytes"):
-        if f"MC.{helper}(" not in main_src:
-            raise AssertionError(f"main.nife must use {helper}")
-    maybe_start = main_src.find("private void MaybeRequestCatalog")
-    maybe_end = main_src.find("private void FinishIdleStatus", maybe_start)
-    if maybe_start < 0 or maybe_end <= maybe_start:
-        raise AssertionError("main.nife MaybeRequestCatalog not found")
-    if "HasPendingKind(s, MC.PendingRefresh)" not in main_src[maybe_start:maybe_end]:
-        raise AssertionError("MaybeRequestCatalog must wait for PendingRefresh")
-    helper_start = main_src.find("private void HandleHelperMessage")
-    if helper_start < 0:
-        raise AssertionError("main.nife HandleHelperMessage not found")
-    refresh_start = main_src.find("} else if (kind == MC.PendingRefresh) {", helper_start)
-    refresh_end = main_src.find("} else if (kind == MC.PendingCatalog) {", refresh_start)
-    if refresh_start < 0 or refresh_end <= refresh_start:
-        raise AssertionError("main.nife refresh response handler not found")
-    refresh_block = main_src[refresh_start:refresh_end]
-    if "DecodeSelectedReleaseId" not in refresh_block or "SelectReleaseByIdBytes" not in refresh_block:
-        raise AssertionError("refresh handler must preserve selected release by id")
-    if refresh_block.find("DecodeSelectedReleaseId") > refresh_block.find("Buffer.Copy"):
-        raise AssertionError("refresh handler must capture selected release id before overwriting releasesDoc")
     for helper in ("IsValidRange", "TryGetField", "ArrayLengthBytes", "ArrayItemBytes",
                    "DecodeStringBytes"):
         json_src = (NIFE_REPO / "lib" / "Json.nife").read_text(encoding="utf-8")
@@ -461,6 +435,116 @@ def check_core_tests(nifec: Path, build_dir: Path, work: Path, args) -> None:
     if "manager-core: ok" not in proc.stdout:
         raise AssertionError(f"Windows core test did not report ok: {proc.stdout} {proc.stderr}")
     print("manager: Windows core test passed under Wine")
+
+
+def check_host_probe(nifec: Path, work: Path) -> None:
+    compiler = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if not compiler:
+        print("manager: host behavior probe skipped (no C compiler)")
+        return
+    base = work / "host-probe"
+    native = base / "native"
+    out = base / "out"
+    native.mkdir(parents=True)
+    out.mkdir(parents=True)
+    neat_source = base / "neat_fake.c"
+    neat_source.write_text(r"""#include <stdint.h>
+#include <string.h>
+#define MAX_MSGS 512
+#define MSG_CAP 16384
+static char messages[MAX_MSGS][MSG_CAP];
+static int32_t lengths[MAX_MSGS];
+static int32_t count = 0;
+int32_t neatui_abi_version(void) { return 1; }
+uint64_t neatui_host_create(const char *title, int32_t width, int32_t height, const char *markup, const char *css) { return 1; }
+int32_t neatui_host_load(uint64_t host, const char *asset) { return 0; }
+int32_t neatui_host_wait(uint64_t host, int32_t timeout_ms) { return 0; }
+int32_t neatui_poll_event(uint64_t host, void *out, int32_t capacity) { return 0; }
+int32_t neatui_host_poll_message(uint64_t host, void *out, int32_t capacity) { return 0; }
+int32_t neatui_host_send_buffer(uint64_t host, const void *data, int32_t length) {
+    if (!data || length < 0) return -1;
+    if (count < MAX_MSGS && length < MSG_CAP) {
+        memcpy(messages[count], data, (size_t)length);
+        messages[count][length] = 0;
+        lengths[count] = length;
+        count += 1;
+    }
+    return 0;
+}
+int32_t neatui_last_error(uint64_t host, void *out, int32_t capacity) {
+    if (out && capacity > 0) ((char *)out)[0] = 0;
+    return 0;
+}
+int32_t neatui_metrics(uint64_t host, void *out, int32_t capacity) {
+    if (out && capacity > 0) ((char *)out)[0] = 0;
+    return 0;
+}
+void neatui_host_destroy(uint64_t host) {}
+void probe_neat_reset(void) { count = 0; }
+int32_t probe_neat_count(void) { return count; }
+int32_t probe_neat_get(int32_t index, void *out, int32_t capacity) {
+    if (index < 0 || index >= count || !out || capacity <= lengths[index]) return -1;
+    memcpy(out, messages[index], (size_t)lengths[index]);
+    ((char *)out)[lengths[index]] = 0;
+    return lengths[index];
+}
+""", encoding="utf-8")
+    nife_source = base / "nife_fake.c"
+    nife_source.write_text(r"""#include <stdint.h>
+#include <string.h>
+#define MAX_REQS 64
+#define REQ_CAP 8192
+static char requests[MAX_REQS][REQ_CAP];
+static int32_t req_lengths[MAX_REQS];
+static int32_t req_count = 0;
+uint32_t nifeinstall_abi_version(void) { return 1; }
+uint64_t nifeinstall_create(const char *root) { return 1; }
+int32_t nifeinstall_send(uint64_t handle, const void *json, int32_t length) {
+    if (!json || length < 0) return -1;
+    if (req_count < MAX_REQS && length < REQ_CAP) {
+        memcpy(requests[req_count], json, (size_t)length);
+        requests[req_count][length] = 0;
+        req_lengths[req_count] = length;
+        req_count += 1;
+    }
+    return 0;
+}
+int32_t nifeinstall_poll(uint64_t handle, void *out, int32_t capacity) {
+    if (out && capacity > 0) ((char *)out)[0] = 0;
+    return 0;
+}
+int32_t nifeinstall_last_error(uint64_t handle, void *out, int32_t capacity) {
+    if (out && capacity > 0) ((char *)out)[0] = 0;
+    return 0;
+}
+void nifeinstall_destroy(uint64_t handle) {}
+void probe_nife_reset(void) { req_count = 0; }
+int32_t probe_nife_count(void) { return req_count; }
+int32_t probe_nife_get(int32_t index, void *out, int32_t capacity) {
+    if (index < 0 || index >= req_count || !out || capacity <= req_lengths[index]) return -1;
+    memcpy(out, requests[index], (size_t)req_lengths[index]);
+    ((char *)out)[req_lengths[index]] = 0;
+    return req_lengths[index];
+}
+""", encoding="utf-8")
+    run([compiler, "-shared", "-fPIC", "-O2", "-o", native / "libneatui.so", neat_source], timeout=120)
+    run([compiler, "-shared", "-fPIC", "-O2", "-o", native / "libnifeinstall.so", nife_source], timeout=120)
+    main_src = (MANAGER_DIR / "src" / "main.nife").read_text(encoding="utf-8")
+    marker = "public i32 Main() {"
+    if marker not in main_src:
+        raise AssertionError("main.nife Main entry point not found for host probe")
+    probe_main = base / "main_host_probe.nife"
+    probe_main.write_text(main_src.replace(marker, "public i32 ManagerMain() {", 1), encoding="utf-8")
+    executable = out / "manager-host-probe"
+    run([
+        nifec, "--target", "linux-x64", "--lib-dir", NIFE_REPO / "lib", "--native-dir", native,
+        "-o", executable, probe_main, MANAGER_DIR / "src" / "manager_core.nife",
+        ROOT / "tests" / "apps" / "manager_host_probe.nife",
+    ], timeout=240)
+    proc = run([executable], timeout=60)
+    if "manager-host-probe: ok" not in proc.stdout:
+        raise AssertionError(f"manager host probe did not report ok: {proc.stdout} {proc.stderr}")
+    print("manager: host message behavior probe passed")
 
 
 def check_linux_build(nifec: Path, build_helpers: Path, work: Path) -> None:
@@ -745,6 +829,7 @@ def main() -> int:
         check_linux_build(args.nifec, helper_dir, work)
         check_windows_build(args.nifec, build_dir, args.windows_native_dir, work)
         check_core_tests(args.nifec, build_dir, work, args)
+        check_host_probe(args.nifec, work)
         packaged = check_packaging(args.nifec, build_dir, helper_dir, work)
         if not (packaged / "nife-installation-manager").is_file():
             raise AssertionError("packaging check did not produce the renamed manager appdir")
