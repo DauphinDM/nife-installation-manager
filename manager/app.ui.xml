@@ -48,6 +48,7 @@
           </row>
         </col>
       </scroll>
+      <text id="releases-note" class="releases-note hidden" muted="true">Additional releases are hidden by the 8-slot UI limit.</text>
       <col class="location">
         <text class="section-label" muted="true">Install folder</text>
         <text id="root-path" class="root-path">Loading...</text>

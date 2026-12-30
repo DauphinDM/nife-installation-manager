@@ -161,6 +161,12 @@
   font-weight: bold;
 }
 
+.releases-note {
+  flex: 0 0 auto;
+  margin: 6px 0 0 0;
+  font-size: 12px;
+}
+
 .location {
   flex: 0 0 auto;
   gap: 6px;

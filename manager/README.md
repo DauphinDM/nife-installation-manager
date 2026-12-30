@@ -81,21 +81,27 @@ theme="dark" name="nife-installation-manager">`.
 Display/status ids updated by the host: `release-slot-0`..`release-slot-7`
 (containers; `selected` marks the current one), the `detail` text of each
 `release-N` (`Default`/`Installed`), `release-title`, `release-meta`,
-`release-notes` (Markdown flattened to a short paragraph), `root-path`,
-`banner`, `banner-text`, the display-only component group headings
+`release-notes` (Markdown flattened to a short paragraph), `releases-note`
+(hidden/overflow count when releases exceed 8; hidden and cleared otherwise),
+`root-path`, `banner`, `banner-text`, the display-only component group headings
 (`comp-group-tools`, `comp-group-std-1`..`comp-group-std-4`,
 `comp-group-lib-0`..`comp-group-lib-47`, plus the `Libraries` section heading
 `comp-group-libs`), `components-count`, `components-note`, `status-text`, and
 `progress` (`max="100"`). Category headings are plain `<text>` nodes, not
-controls.
+controls; `releases-note` is also a display-only `<text>` node.
 
 State/gating rules:
 
 - All requests and operations disable the action buttons, release cards, and
   component checkboxes while pending.
 - Refresh preserves the selected release by id when it is still listed,
-  regardless of slot changes; when it disappears, selection falls back to the
-  default, an installed release, a stable release, then the first release.
+  regardless of slot changes, including when new releases would otherwise push
+  it past slot 7; when it disappears, selection falls back to the default, an
+  installed release, a stable release, then the first release. The 8 visible
+  slots are filled by priority: previously selected release (on refresh),
+  default release, installed releases, then remaining releases in helper
+  order. Chosen releases are still displayed in helper order, and release
+  flags/selection resolve among the chosen slots.
 - Helper responses are validated before replacing active snapshot, release, or
   catalog documents; malformed snapshot/release responses preserve the prior
   loaded state and show an error. Snapshot responses require a string `root`,
@@ -157,10 +163,13 @@ State/gating rules:
   component in the group is filtered out.
 - The sidebar shows up to 8 releases; the current `lib/catalog.json` has 48
   libraries, fitting the 48 library rows. Releases beyond 8 and libraries
-  beyond 48 are not rendered (the UI shows a note when libraries overflow).
-  Grouping reorders display slots only; `comp-lib-N` selects the component in
-  display slot N and install requests still send the stable catalog component
-  ids (`compiler`, `lib-math`, ...).
+  beyond 48 are not rendered; overflow releases are indicated by
+  `releases-note` (`Showing 8 of N releases. H hidden by the 8-slot UI
+  limit.`), and libraries overflow through `components-note`. When a response
+  has 8 or fewer releases the note is hidden and cleared. Grouping reorders
+  display slots only; `comp-lib-N` selects the component in display slot N and
+  install requests still send the stable catalog component ids (`compiler`,
+  `lib-math`, ...).
 
 ## Build and run
 
@@ -249,9 +258,13 @@ window on the caller's live desktop. Windows CI runs
 - No in-app cancellation: the helper ABI has no cancel command. Closing the
   window stops the worker and cancels downloads/extraction best-effort; no
   keyboard shortcut layer is implemented.
-- Release parsing preserves helper order (GitHub API order); releases are not
-  re-sorted in Nife. Installed-only releases absent from a successful refresh
-  are not synthesized into the sidebar.
+- Release parsing preserves helper order (GitHub API order) among the visible
+  chosen releases; releases are not re-sorted in Nife. Selection for visible
+  overflow slots prioritizes the previously selected release, the snapshot
+  default, installed releases, then remaining helper order. There is no fixed
+  total release cap beyond the bounded helper response. Installed-only
+  releases absent from a successful refresh are not synthesized into the
+  sidebar.
 - `open_folder` relies on desktop integration; local fixture tests set
   `NIFE_MANAGER_NO_DESKTOP=1` and do not launch a file manager.
 - Fixed 48 library rows cover the current 48-module catalog; larger future

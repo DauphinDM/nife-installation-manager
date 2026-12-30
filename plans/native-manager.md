@@ -145,7 +145,9 @@ Dependencies/waves:
   issues; runtime requires Linux helper. Platform status documented.
 - Fixed sidebar slots: 8 releases; fixed component slots: 5 standard + 48
   libraries (current catalog maximum). Extra releases/libraries beyond slots
-  are not rendered; overflow note documented.
+  are not rendered; overflow notes are documented. Release overflow prioritizes
+  the selected/default/installed releases before newest helper order (see
+  `plans/manager-release-overflow.md`).
 - Release parsing uses helper-provided order (newest API order) rather than
   re-sorting in Nife. Installed-only releases absent from a successful refresh
   are not fabricated; refresh failure shows error and installed versions from

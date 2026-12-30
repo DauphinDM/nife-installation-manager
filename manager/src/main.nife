@@ -463,6 +463,17 @@ private void SendReleaseDetail(u64 host, i32 slot, str detail, ref buffer cmd) {
     Neat.SendBuffer(host, in cmd, pos);
 }
 
+private void RenderReleaseNote(u64 host, in MC.State s, ref buffer cmd, ref buffer token) {
+    if (s.HiddenReleaseCount > 0) {
+        i32 length = MC.BuildReleaseOverflowToken(ref token, s);
+        if (length > 0) { SendUpdateToken(host, "releases-note", in token, length, ref cmd); }
+        SendSingleVisibility(host, "releases-note", true, ref cmd);
+    } else {
+        SendUpdateStatic(host, "releases-note", "", ref cmd, ref token);
+        SendSingleVisibility(host, "releases-note", false, ref cmd);
+    }
+}
+
 private void RenderReleases(u64 host, ref MC.State s, in buffer releasesDoc, ref buffer cmd, ref buffer token) {
     mut i32 i = 0;
     while (i < MC.MaxReleases) {
@@ -491,6 +502,7 @@ private void RenderReleases(u64 host, ref MC.State s, in buffer releasesDoc, ref
         i += 1;
     }
     UpdateReleaseVisibility(host, ref s, ref token, ref cmd);
+    RenderReleaseNote(host, s, ref cmd, ref token);
 }
 
 private void RenderSelectionClass(u64 host, ref MC.State s, ref buffer cmd) {
@@ -1017,7 +1029,7 @@ private void HandleHelperMessage(u64 host, u64 helper, ref MC.State s, in buffer
             return;
         }
         s.ReleasesLen = msgLength;
-        if (!MC.ApplyReleases(ref s, in releasesDoc, in snapshotDoc)) {
+        if (!MC.ApplyReleasesWithSelection(ref s, in releasesDoc, in snapshotDoc, in decoded, previousSelectionLength)) {
             FailRefreshResponse(host, helper, ref s, "Releases response was invalid",
                                 in releasesDoc, in snapshotDoc, in catalogDoc,
                                 ref requestBuf, ref cmd, ref token, ref decoded);

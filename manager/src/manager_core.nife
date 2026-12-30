@@ -93,6 +93,8 @@ public struct State {
     public bool UninstallArmed;
     public i32 UninstallTicks;
     public i32 ReleasesLen;
+    public i32 TotalReleaseCount;
+    public i32 HiddenReleaseCount;
     public i32 SnapshotLen;
     public i32 CatalogLen;
     public bool Started;
@@ -123,7 +125,7 @@ public State NewState() {
     mut [i32; 64] filter = [0; 64];
     return State([EmptyRelease(); 8], -1, -1, components, 0, 0, CatalogNone, -1, 0,
                  [EmptyPending(); 16], 1, false, false, EmptySpan(), false, EmptySpan(),
-                 false, false, 0, 0, 0, 0, false, false, false, false, filter, 0);
+                 false, false, 0, 0, 0, 0, 0, 0, false, false, false, false, filter, 0);
 }
 
 public bool AppendText(ref buffer out, ref i32 pos, str text) {
@@ -474,6 +476,21 @@ public i32 BuildShowingToken(ref buffer token, i32 visible, i32 total) {
     if (!AppendText(ref token, ref pos, " of ")) { return -1; }
     if (!AppendInt(ref token, ref pos, total)) { return -1; }
     if (!AppendText(ref token, ref pos, " components.\"")) { return -1; }
+    return pos;
+}
+
+public i32 BuildReleaseOverflowToken(ref buffer token, in State s) {
+    if (s.HiddenReleaseCount <= 0) { return -1; }
+    mut i32 visible = s.TotalReleaseCount - s.HiddenReleaseCount;
+    if (visible < 0) { visible = 0; }
+    mut i32 pos = 0;
+    if (!AppendText(ref token, ref pos, "\"Showing ")) { return -1; }
+    if (!AppendInt(ref token, ref pos, visible)) { return -1; }
+    if (!AppendText(ref token, ref pos, " of ")) { return -1; }
+    if (!AppendInt(ref token, ref pos, s.TotalReleaseCount)) { return -1; }
+    if (!AppendText(ref token, ref pos, " releases. ")) { return -1; }
+    if (!AppendInt(ref token, ref pos, s.HiddenReleaseCount)) { return -1; }
+    if (!AppendText(ref token, ref pos, " hidden by the 8-slot UI limit.\"")) { return -1; }
     return pos;
 }
 
@@ -983,7 +1000,72 @@ public bool ApplySnapshot(ref State s, in buffer snapshotDoc, in buffer releases
     return true;
 }
 
-public bool ApplyReleases(ref State s, in buffer releasesDoc, in buffer snapshotDoc) {
+private bool ReleaseItemId(in buffer releasesDoc, Span releases, i32 index, ref Span id) {
+    id = EmptySpan();
+    mut Span item = EmptySpan();
+    if (!ArrayItem(in releasesDoc, releases, index, ref item)) { return false; }
+    if (!FieldIn(in releasesDoc, item.Offset, item.Length, "id", ref id) || !SpanIsString(in releasesDoc, id)) {
+        id = EmptySpan();
+        return false;
+    }
+    return true;
+}
+
+private bool SnapshotReleaseFlags(in State s, in buffer snapshotDoc, in buffer releasesDoc, Span releaseId,
+                                 ref bool installed, ref bool isDefault, ref bool hasCompiler) {
+    installed = false;
+    isDefault = false;
+    hasCompiler = false;
+    if (s.DefaultPresent && SpanContentEquals(in snapshotDoc, s.DefaultVersion, in releasesDoc, releaseId)) {
+        isDefault = true;
+    }
+    if (s.SnapshotLen <= 0) { return false; }
+    mut Span data = EmptySpan();
+    if (!FieldIn(in snapshotDoc, 0, s.SnapshotLen, "data", ref data)) { return false; }
+    mut Span entries = EmptySpan();
+    if (!FieldIn(in snapshotDoc, data.Offset, data.Length, "installed", ref entries)) { return false; }
+    mut i32 count = 0;
+    if (!ArrayLength(in snapshotDoc, entries, ref count)) { return false; }
+    mut i32 index = 0;
+    while (index < count) {
+        mut Span item = EmptySpan();
+        if (!ArrayItem(in snapshotDoc, entries, index, ref item)) { index += 1; continue; }
+        mut Span id = EmptySpan();
+        if (!FieldIn(in snapshotDoc, item.Offset, item.Length, "id", ref id) ||
+            !SpanContentEquals(in snapshotDoc, id, in releasesDoc, releaseId)) {
+            index += 1;
+            continue;
+        }
+        installed = true;
+        if (s.DefaultPresent && SpanContentEquals(in snapshotDoc, id, in snapshotDoc, s.DefaultVersion)) {
+            isDefault = true;
+        }
+        mut Span defaultFlag = EmptySpan();
+        if (FieldIn(in snapshotDoc, item.Offset, item.Length, "isDefault", ref defaultFlag) &&
+            CheckedString(in snapshotDoc, defaultFlag)) {
+            isDefault = true;
+        }
+        mut Span components = EmptySpan();
+        if (FieldIn(in snapshotDoc, item.Offset, item.Length, "components", ref components) &&
+            ComponentsHaveCompiler(in snapshotDoc, components)) {
+            hasCompiler = true;
+        }
+        index += 1;
+    }
+    return true;
+}
+
+private bool ReleaseIndexChosen(in [i32; 8] chosen, i32 chosenCount, i32 index) {
+    mut i32 i = 0;
+    while (i < chosenCount) {
+        if (chosen[i] == index) { return true; }
+        i += 1;
+    }
+    return false;
+}
+
+private bool ApplyReleasesInternal(ref State s, in buffer releasesDoc, in buffer snapshotDoc,
+                                   in buffer selectedIdBytes, i32 selectedIdLength) {
     if (s.ReleasesLen <= 0 || !DocumentValid(in releasesDoc, s.ReleasesLen)) { return false; }
     mut Span data = EmptySpan();
     if (!FieldIn(in releasesDoc, 0, s.ReleasesLen, "data", ref data)) { return false; }
@@ -991,14 +1073,94 @@ public bool ApplyReleases(ref State s, in buffer releasesDoc, in buffer snapshot
     if (!FieldIn(in releasesDoc, data.Offset, data.Length, "releases", ref releases)) { return false; }
     mut i32 count = 0;
     if (!ArrayLength(in releasesDoc, releases, ref count)) { return false; }
+    mut [i32; 8] chosen = [-1; 8];
+    mut i32 chosenCount = 0;
+
+    // 1. Previously selected release id when it is present in the response.
+    if (selectedIdLength > 0) {
+        mut i32 index = 0;
+        while (index < count && chosenCount < MaxReleases) {
+            mut Span id = EmptySpan();
+            if (ReleaseItemId(in releasesDoc, releases, index, ref id) &&
+                SpanContentEqualsBytes(in releasesDoc, id, in selectedIdBytes, selectedIdLength)) {
+                chosen[chosenCount] = index;
+                chosenCount += 1;
+                index = count;
+                continue;
+            }
+            index += 1;
+        }
+    }
+
+    // 2. Snapshot default release.
+    mut i32 index = 0;
+    while (index < count && chosenCount < MaxReleases) {
+        if (!ReleaseIndexChosen(in chosen, chosenCount, index)) {
+            mut Span id = EmptySpan();
+            if (ReleaseItemId(in releasesDoc, releases, index, ref id)) {
+                mut bool installed = false;
+                mut bool isDefault = false;
+                mut bool hasCompiler = false;
+                SnapshotReleaseFlags(in s, in snapshotDoc, in releasesDoc, id, ref installed, ref isDefault, ref hasCompiler);
+                if (isDefault) {
+                    chosen[chosenCount] = index;
+                    chosenCount += 1;
+                }
+            }
+        }
+        index += 1;
+    }
+
+    // 3. Installed releases in helper order.
+    index = 0;
+    while (index < count && chosenCount < MaxReleases) {
+        if (!ReleaseIndexChosen(in chosen, chosenCount, index)) {
+            mut Span id = EmptySpan();
+            if (ReleaseItemId(in releasesDoc, releases, index, ref id)) {
+                mut bool installed = false;
+                mut bool isDefault = false;
+                mut bool hasCompiler = false;
+                SnapshotReleaseFlags(in s, in snapshotDoc, in releasesDoc, id, ref installed, ref isDefault, ref hasCompiler);
+                if (installed) {
+                    chosen[chosenCount] = index;
+                    chosenCount += 1;
+                }
+            }
+        }
+        index += 1;
+    }
+
+    // 4. Remaining newest releases in helper order.
+    index = 0;
+    while (index < count && chosenCount < MaxReleases) {
+        if (!ReleaseIndexChosen(in chosen, chosenCount, index)) {
+            chosen[chosenCount] = index;
+            chosenCount += 1;
+        }
+        index += 1;
+    }
+
+    // Restore helper order among the chosen visible releases.
+    mut i32 sortIndex = 1;
+    while (sortIndex < chosenCount) {
+        i32 key = chosen[sortIndex];
+        mut i32 move = sortIndex - 1;
+        while (move >= 0 && chosen[move] > key) {
+            chosen[move + 1] = chosen[move];
+            move -= 1;
+        }
+        chosen[move + 1] = key;
+        sortIndex += 1;
+    }
+
     mut i32 i = 0;
     while (i < MaxReleases) {
         bool shown = s.Releases[i].Shown;
         s.Releases[i] = EmptyRelease();
         s.Releases[i].Shown = shown;
-        if (i < count) {
+        if (i < chosenCount) {
             mut Span item = EmptySpan();
-            if (ArrayItem(in releasesDoc, releases, i, ref item)) {
+            if (ArrayItem(in releasesDoc, releases, chosen[i], ref item)) {
                 mut Span id = EmptySpan();
                 if (FieldIn(in releasesDoc, item.Offset, item.Length, "id", ref id) && SpanIsString(in releasesDoc, id)) {
                     s.Releases[i].Valid = true;
@@ -1021,10 +1183,22 @@ public bool ApplyReleases(ref State s, in buffer releasesDoc, in buffer snapshot
         }
         i += 1;
     }
+    s.TotalReleaseCount = count;
+    s.HiddenReleaseCount = count > chosenCount ? count - chosenCount : 0;
     ResetCatalog(ref s);
     ApplyInstalled(in snapshotDoc, in releasesDoc, ref s);
     mut i32 selected = -1;
-    if (s.DefaultPresent) {
+    if (selectedIdLength > 0) {
+        mut i32 j = 0;
+        while (j < MaxReleases && selected < 0) {
+            if (s.Releases[j].Valid &&
+                SpanContentEqualsBytes(in releasesDoc, s.Releases[j].Id, in selectedIdBytes, selectedIdLength)) {
+                selected = j;
+            }
+            j += 1;
+        }
+    }
+    if (selected < 0 && s.DefaultPresent) {
         mut i32 j = 0;
         while (j < MaxReleases && selected < 0) {
             if (s.Releases[j].Valid && SpanContentEquals(in releasesDoc, s.Releases[j].Id, in snapshotDoc, s.DefaultVersion)) {
@@ -1058,6 +1232,15 @@ public bool ApplyReleases(ref State s, in buffer releasesDoc, in buffer snapshot
     s.UninstallArmed = false;
     s.UninstallTicks = 0;
     return true;
+}
+
+public bool ApplyReleases(ref State s, in buffer releasesDoc, in buffer snapshotDoc) {
+    return ApplyReleasesInternal(ref s, in releasesDoc, in snapshotDoc, in releasesDoc, 0);
+}
+
+public bool ApplyReleasesWithSelection(ref State s, in buffer releasesDoc, in buffer snapshotDoc,
+                                       in buffer selectedIdBytes, i32 selectedIdLength) {
+    return ApplyReleasesInternal(ref s, in releasesDoc, in snapshotDoc, in selectedIdBytes, selectedIdLength);
 }
 
 private i32 StandardSlotIndex(in buffer doc, Span id) {

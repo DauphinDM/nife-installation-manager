@@ -182,6 +182,81 @@ private i32 Fill(ref buffer doc, str text) {
     return length;
 }
 
+private bool SpanStringPrefixedIntEquals(in buffer doc, MC.Span span, str prefix, i32 value) {
+    mut buffer token = Buffer.New(64);
+    mut i32 pos = 0;
+    if (!MC.AppendText(ref token, ref pos, "\"")) { return false; }
+    if (!MC.AppendText(ref token, ref pos, prefix)) { return false; }
+    if (!MC.AppendInt(ref token, ref pos, value)) { return false; }
+    if (!MC.AppendText(ref token, ref pos, "\"")) { return false; }
+    if (span.Offset < 0 || span.Length != pos || span.Offset > Buffer.Length(in doc) - span.Length) { return false; }
+    mut i32 i = 0;
+    while (i < pos) {
+        if (doc[span.Offset + i] != token[i]) { return false; }
+        i += 1;
+    }
+    return true;
+}
+
+private bool AppendReleaseNumbered(ref buffer out, ref i32 pos, str prefix, i32 num, bool first) {
+    if (!first) {
+        if (!MC.AppendText(ref out, ref pos, ",")) { return false; }
+    }
+    if (!MC.AppendText(ref out, ref pos, "{\"id\":\"")) { return false; }
+    if (!MC.AppendText(ref out, ref pos, prefix)) { return false; }
+    if (!MC.AppendInt(ref out, ref pos, num)) { return false; }
+    if (!MC.AppendText(ref out, ref pos, "\",\"channel\":\"stable\",\"title\":\"Nife ")) { return false; }
+    if (!MC.AppendText(ref out, ref pos, prefix)) { return false; }
+    if (!MC.AppendInt(ref out, ref pos, num)) { return false; }
+    return MC.AppendText(ref out, ref pos, "\",\"notes\":\"\"}");
+}
+
+private i32 BuildNumberedReleases(ref buffer out, i32 id, str prefix, i32 count) {
+    mut i32 pos = 0;
+    if (!MC.AppendText(ref out, ref pos, "{\"id\":")) { return -1; }
+    if (!MC.AppendInt(ref out, ref pos, id)) { return -1; }
+    if (!MC.AppendText(ref out, ref pos, ",\"ok\":true,\"data\":{\"releases\":[")) { return -1; }
+    mut i32 i = 0;
+    while (i < count) {
+        if (!AppendReleaseNumbered(ref out, ref pos, prefix, i, i == 0)) { return -1; }
+        i += 1;
+    }
+    if (!MC.AppendText(ref out, ref pos, "]}}")) { return -1; }
+    return pos;
+}
+
+private i32 PendingIdOfKind(in MC.State s, i32 kind) {
+    mut i32 i = 0;
+    while (i < MC.MaxPending) {
+        if (s.Pending[i].Active && s.Pending[i].Kind == kind) { return s.Pending[i].Id; }
+        i += 1;
+    }
+    return -1;
+}
+
+private i32 BuildCatalogReply(ref buffer out, i32 id, str version) {
+    mut i32 pos = 0;
+    if (!MC.AppendText(ref out, ref pos, "{\"id\":")) { return -1; }
+    if (!MC.AppendInt(ref out, ref pos, id)) { return -1; }
+    if (!MC.AppendText(ref out, ref pos, ",\"ok\":true,\"data\":{\"version\":\"")) { return -1; }
+    if (!MC.AppendText(ref out, ref pos, version)) { return -1; }
+    if (!MC.AppendText(ref out, ref pos, "\",\"legacy\":false,\"components\":[{\"id\":\"compiler\",\"name\":\"Compiler\",\"description\":\"Nife compiler\",\"group\":\"Toolchain\",\"installed\":true}]}}")) { return -1; }
+    return pos;
+}
+
+private void CompletePendingCatalog(ref MC.State s, str version, ref buffer releasesDoc, ref buffer snapshotDoc,
+                                    ref buffer catalogDoc, ref buffer requestBuf, ref buffer cmd,
+                                    ref buffer token, ref buffer decoded) {
+    i32 id = PendingIdOfKind(s, MC.PendingCatalog);
+    if (id < 0) { return; }
+    mut buffer reply = Buffer.New(2048);
+    i32 length = BuildCatalogReply(ref reply, id, version);
+    if (length <= 0) { return; }
+    HandleHelperMessage(1, 1, ref s, in reply, length,
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+}
+
 private bool LoadInitial(ref MC.State s, ref buffer releasesDoc, ref buffer snapshotDoc, ref buffer catalogDoc) {
     i32 snapshotLength = Fill(ref snapshotDoc, "{\"id\":2,\"ok\":true,\"data\":{\"root\":\"/home/test/.local/share/nife\",\"defaultVersion\":\"0.8.1\",\"installed\":[{\"id\":\"0.8.1\",\"baseVersion\":\"0.8.1\",\"channel\":\"stable\",\"components\":[\"compiler\",\"lib-math\"],\"isDefault\":true,\"meta\":{}}]}}");
     i32 releasesLength = Fill(ref releasesDoc, "{\"id\":10,\"ok\":true,\"data\":{\"releases\":[{\"id\":\"nightly\",\"channel\":\"nightly\",\"title\":\"Nightly\",\"notes\":\"Nightly build\"},{\"id\":\"0.8.1\",\"channel\":\"stable\",\"title\":\"Nife 0.8.1\",\"notes\":\"\"}]}}");
@@ -1253,6 +1328,176 @@ private i32 TestCatalogMissingDescriptionClearsDetail() {
     return 0;
 }
 
+private i32 TestReleaseOverflowInitial() {
+    mut MC.State s = MC.NewState();
+    s.HelperReady = true;
+    mut buffer releasesDoc = Buffer.New(65536);
+    mut buffer snapshotDoc = Buffer.New(65536);
+    mut buffer catalogDoc = Buffer.New(65536);
+    mut buffer requestBuf = Buffer.New(8192);
+    mut buffer cmd = Buffer.New(16384);
+    mut buffer token = Buffer.New(16384);
+    mut buffer decoded = Buffer.New(16384);
+    if (MC.BeginPending(ref s, MC.PendingSnapshot, s.SelectedSlot, MC.ModeInstall) != 1) { return 1; }
+    i32 refreshId = MC.BeginPending(ref s, MC.PendingRefresh, s.SelectedSlot, 0);
+    if (refreshId != 2) { return 2; }
+    ResetProbes();
+    mut buffer snapshotMsg = Str.ToBuffer("{\"id\":1,\"ok\":true,\"data\":{\"root\":\"/home/test/.local/share/nife\",\"defaultVersion\":\"rel10\",\"installed\":[{\"id\":\"rel8\",\"baseVersion\":\"rel8\",\"channel\":\"stable\",\"components\":[\"compiler\"],\"isDefault\":false,\"meta\":{}},{\"id\":\"rel10\",\"baseVersion\":\"rel10\",\"channel\":\"stable\",\"components\":[\"compiler\"],\"isDefault\":true,\"meta\":{}}]}}");
+    HandleHelperMessage(1, 1, ref s, in snapshotMsg, Buffer.Length(in snapshotMsg),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    mut buffer refreshMsg = Buffer.New(8192);
+    i32 refreshLength = BuildNumberedReleases(ref refreshMsg, refreshId, "rel", 11);
+    if (refreshLength <= 0) { return 3; }
+    HandleHelperMessage(1, 1, ref s, in refreshMsg, refreshLength,
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.TotalReleaseCount != 11 || s.HiddenReleaseCount != 3) { return 4; }
+    if (s.SelectedSlot != 7) { return 5; }
+    mut i32 i = 0;
+    while (i < 6) {
+        if (!s.Releases[i].Valid ||
+            !SpanStringPrefixedIntEquals(in releasesDoc, s.Releases[i].Id, "rel", i)) { return 6; }
+        i += 1;
+    }
+    if (!SpanStringPrefixedIntEquals(in releasesDoc, s.Releases[6].Id, "rel", 8)) { return 7; }
+    if (!SpanStringPrefixedIntEquals(in releasesDoc, s.Releases[7].Id, "rel", 10)) { return 8; }
+    if (!s.Releases[6].Installed || s.Releases[6].IsDefault || !s.Releases[6].HasCompiler) { return 9; }
+    if (!s.Releases[7].Installed || !s.Releases[7].IsDefault || !s.Releases[7].HasCompiler) { return 10; }
+    if (!NeatLastCommandHas("\"neat\":\"update\",\"id\":\"releases-note\"",
+                            "\"text\":\"Showing 8 of 11 releases. 3 hidden by the 8-slot UI limit.\"")) { return 11; }
+    if (!NeatLastCommandHas("\"neat\":\"visible\",\"id\":\"releases-note\"", "\"visible\":true")) { return 12; }
+    if (!NeatLastCommandHas("\"neat\":\"class\",\"id\":\"release-slot-7\"", "\"add\":[\"selected\"]")) { return 13; }
+    if (!NeatLastCommandHas("\"neat\":\"update\",\"id\":\"release-title\"", "\"text\":\"Nife rel10\"")) { return 14; }
+    if (!NeatHas("\"id\":\"release-7\",\"text\":\"Nife rel10\"")) { return 15; }
+    if (!NeatHas("\"id\":\"release-7\",\"detail\":\"Default\"")) { return 16; }
+    if (!NeatHas("\"id\":\"release-6\",\"detail\":\"Installed\"")) { return 17; }
+    return 0;
+}
+
+private i32 TestReleaseOverflowRefresh() {
+    mut MC.State s = MC.NewState();
+    s.HelperReady = true;
+    mut buffer releasesDoc = Buffer.New(65536);
+    mut buffer snapshotDoc = Buffer.New(65536);
+    mut buffer catalogDoc = Buffer.New(65536);
+    mut buffer requestBuf = Buffer.New(8192);
+    mut buffer cmd = Buffer.New(16384);
+    mut buffer token = Buffer.New(16384);
+    mut buffer decoded = Buffer.New(16384);
+    if (MC.BeginPending(ref s, MC.PendingSnapshot, s.SelectedSlot, MC.ModeInstall) != 1) { return 1; }
+    i32 firstRefreshId = MC.BeginPending(ref s, MC.PendingRefresh, s.SelectedSlot, 0);
+    if (firstRefreshId <= 0) { return 2; }
+    ResetProbes();
+    mut buffer snapshotMsg = Str.ToBuffer("{\"id\":1,\"ok\":true,\"data\":{\"root\":\"/home/test/.local/share/nife\",\"defaultVersion\":\"rel10\",\"installed\":[{\"id\":\"rel8\",\"baseVersion\":\"rel8\",\"channel\":\"stable\",\"components\":[\"compiler\"],\"isDefault\":false,\"meta\":{}},{\"id\":\"rel10\",\"baseVersion\":\"rel10\",\"channel\":\"stable\",\"components\":[\"compiler\"],\"isDefault\":true,\"meta\":{}}]}}");
+    HandleHelperMessage(1, 1, ref s, in snapshotMsg, Buffer.Length(in snapshotMsg),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    mut buffer eightMsg = Buffer.New(8192);
+    i32 eightLength = BuildNumberedReleases(ref eightMsg, firstRefreshId, "rel", 8);
+    if (eightLength <= 0) { return 3; }
+    HandleHelperMessage(1, 1, ref s, in eightMsg, eightLength,
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.TotalReleaseCount != 8 || s.HiddenReleaseCount != 0) { return 4; }
+    if (s.SelectedSlot != 0 || !SpanStringPrefixedIntEquals(in releasesDoc, s.Releases[0].Id, "rel", 0)) { return 5; }
+    mut i32 slot = 0;
+    while (slot < 8) {
+        if (!s.Releases[slot].Valid ||
+            !SpanStringPrefixedIntEquals(in releasesDoc, s.Releases[slot].Id, "rel", slot)) { return 6; }
+        slot += 1;
+    }
+    if (!NeatLastCommandHas("\"neat\":\"visible\",\"id\":\"releases-note\"", "\"visible\":false")) { return 7; }
+    if (!NeatLastCommandHas("\"neat\":\"update\",\"id\":\"releases-note\"", "\"text\":\"\"")) { return 8; }
+    if (NeatLastCommandHas("\"neat\":\"visible\",\"id\":\"releases-note\"", "\"visible\":true")) { return 9; }
+    CompletePendingCatalog(ref s, "rel0", ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                           ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.CatalogState != MC.CatalogReady || s.CatalogSlot != 0) { return 10; }
+    ResetProbes();
+    SendUiMessage(ref s, "{\"neat\":\"event\",\"event\":\"click\",\"id\":\"release-7\",\"action\":\"select-release\",\"name\":\"\",\"value\":\"\"}",
+                  ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.SelectedSlot != 7) { return 11; }
+    CompletePendingCatalog(ref s, "rel7", ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                           ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.CatalogState != MC.CatalogReady || s.CatalogSlot != 7) { return 12; }
+
+    i32 secondRefreshId = MC.BeginPending(ref s, MC.PendingRefresh, s.SelectedSlot, 0);
+    if (secondRefreshId <= 0) { return 13; }
+    mut buffer elevenMsg = Buffer.New(8192);
+    mut i32 elevenPos = 0;
+    if (!MC.AppendText(ref elevenMsg, ref elevenPos, "{\"id\":")) { return 14; }
+    if (!MC.AppendInt(ref elevenMsg, ref elevenPos, secondRefreshId)) { return 15; }
+    if (!MC.AppendText(ref elevenMsg, ref elevenPos, ",\"ok\":true,\"data\":{\"releases\":[")) { return 16; }
+    mut i32 i = 0;
+    while (i < 3) {
+        if (!AppendReleaseNumbered(ref elevenMsg, ref elevenPos, "new", i, i == 0)) { return 17; }
+        i += 1;
+    }
+    i = 0;
+    while (i < 5) {
+        if (!AppendReleaseNumbered(ref elevenMsg, ref elevenPos, "rel", i, false)) { return 18; }
+        i += 1;
+    }
+    if (!AppendReleaseNumbered(ref elevenMsg, ref elevenPos, "rel", 7, false)) { return 19; }
+    if (!AppendReleaseNumbered(ref elevenMsg, ref elevenPos, "rel", 8, false)) { return 20; }
+    if (!AppendReleaseNumbered(ref elevenMsg, ref elevenPos, "rel", 10, false)) { return 21; }
+    if (!MC.AppendText(ref elevenMsg, ref elevenPos, "]}}")) { return 22; }
+    ResetProbes();
+    HandleHelperMessage(1, 1, ref s, in elevenMsg, elevenPos,
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.TotalReleaseCount != 11 || s.HiddenReleaseCount != 3) { return 23; }
+    if (s.SelectedSlot != 5) { return 24; }
+    i = 0;
+    while (i < 3) {
+        if (!SpanStringPrefixedIntEquals(in releasesDoc, s.Releases[i].Id, "new", i)) { return 25; }
+        i += 1;
+    }
+    if (!SpanStringPrefixedIntEquals(in releasesDoc, s.Releases[3].Id, "rel", 0)) { return 26; }
+    if (!SpanStringPrefixedIntEquals(in releasesDoc, s.Releases[4].Id, "rel", 1)) { return 27; }
+    if (!SpanStringPrefixedIntEquals(in releasesDoc, s.Releases[5].Id, "rel", 7)) { return 28; }
+    if (!SpanStringPrefixedIntEquals(in releasesDoc, s.Releases[6].Id, "rel", 8)) { return 29; }
+    if (!SpanStringPrefixedIntEquals(in releasesDoc, s.Releases[7].Id, "rel", 10)) { return 30; }
+    if (s.Releases[5].Installed || s.Releases[5].IsDefault) { return 31; }
+    if (!s.Releases[6].Installed || s.Releases[6].IsDefault || !s.Releases[6].HasCompiler) { return 32; }
+    if (!s.Releases[7].Installed || !s.Releases[7].IsDefault || !s.Releases[7].HasCompiler) { return 33; }
+    if (!NeatLastCommandHas("\"neat\":\"update\",\"id\":\"releases-note\"",
+                            "\"text\":\"Showing 8 of 11 releases. 3 hidden by the 8-slot UI limit.\"")) { return 34; }
+    if (!NeatLastCommandHas("\"neat\":\"visible\",\"id\":\"releases-note\"", "\"visible\":true")) { return 35; }
+    if (!NeatLastCommandHas("\"neat\":\"class\",\"id\":\"release-slot-5\"", "\"add\":[\"selected\"]")) { return 36; }
+    if (!NeatLastCommandHas("\"neat\":\"update\",\"id\":\"release-title\"", "\"text\":\"Nife rel7\"")) { return 37; }
+    if (!NeatHas("\"id\":\"release-5\",\"text\":\"Nife rel7\"")) { return 38; }
+    if (!NeatHas("\"id\":\"release-6\",\"detail\":\"Installed\"")) { return 39; }
+    if (!NeatHas("\"id\":\"release-7\",\"detail\":\"Default\"")) { return 40; }
+    CompletePendingCatalog(ref s, "rel7", ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                           ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.CatalogState != MC.CatalogReady || s.CatalogSlot != 5) { return 41; }
+
+    i32 thirdRefreshId = MC.BeginPending(ref s, MC.PendingRefresh, s.SelectedSlot, 0);
+    if (thirdRefreshId <= 0) { return 42; }
+    mut buffer eightAgain = Buffer.New(8192);
+    i32 eightAgainLength = BuildNumberedReleases(ref eightAgain, thirdRefreshId, "rel", 8);
+    if (eightAgainLength <= 0) { return 43; }
+    ResetProbes();
+    HandleHelperMessage(1, 1, ref s, in eightAgain, eightAgainLength,
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.TotalReleaseCount != 8 || s.HiddenReleaseCount != 0) { return 44; }
+    if (s.SelectedSlot != 7 || !SpanStringPrefixedIntEquals(in releasesDoc, s.Releases[7].Id, "rel", 7)) { return 45; }
+    slot = 0;
+    while (slot < 8) {
+        if (!SpanStringPrefixedIntEquals(in releasesDoc, s.Releases[slot].Id, "rel", slot)) { return 46; }
+        slot += 1;
+    }
+    if (!NeatLastCommandHas("\"neat\":\"visible\",\"id\":\"releases-note\"", "\"visible\":false")) { return 47; }
+    if (!NeatLastCommandHas("\"neat\":\"update\",\"id\":\"releases-note\"", "\"text\":\"\"")) { return 48; }
+    if (NeatLastCommandHas("\"neat\":\"visible\",\"id\":\"releases-note\"", "\"visible\":true")) { return 49; }
+    if (NeatHas("hidden by the 8-slot UI limit")) { return 50; }
+    if (!NeatLastCommandHas("\"neat\":\"class\",\"id\":\"release-slot-7\"", "\"add\":[\"selected\"]")) { return 51; }
+    return 0;
+}
+
 public i32 Main() {
     mut i32 rc = TestRefreshSelection();
     if (rc != 0) { Console.WriteLine("host-probe: refresh selection failed"); return rc; }
@@ -1304,6 +1549,10 @@ public i32 Main() {
     if (rc != 0) { Console.WriteLine("host-probe: same-card dismissed error failed"); return 560 + rc; }
     rc = TestCatalogMissingDescriptionClearsDetail();
     if (rc != 0) { Console.WriteLine("host-probe: missing description detail clear failed"); return 600 + rc; }
+    rc = TestReleaseOverflowInitial();
+    if (rc != 0) { Console.WriteLine("host-probe: release overflow initial failed"); return 640 + rc; }
+    rc = TestReleaseOverflowRefresh();
+    if (rc != 0) { Console.WriteLine("host-probe: release overflow refresh failed"); return 680 + rc; }
     Console.WriteLine("manager-host-probe: ok");
     return 0;
 }
