@@ -2635,19 +2635,24 @@ static bool apply(const Manager& manager, const Release& release,
     emit_progress(progress, operation, L"install", 200, kProgressTotal,
                   L"Installing " + release.id);
     const auto current = manager.defaultVersion();
-    bool marker_missing_or_blank = false;
-    {
-        MarkerInspection marker_info = inspect_marker(join_path(root, L".default"));
-        marker_missing_or_blank = marker_info.state == MarkerState::Missing ||
-                                  marker_info.state == MarkerState::Blank;
-    }
     std::wstring backup;
     if (!tx.replace(version, stage, &backup)) return false;
     if (current == release.id || (current.empty() && selected.count(L"compiler"))) {
         if (!tx.updateDefault(root, selected.count(L"compiler") ? release.id : L"")) return false;
-    } else if (current.empty() && marker_missing_or_blank && replacing && had_compiler &&
-               !selected.count(L"compiler")) {
-        if (!tx.removeOwnedDefaultCompiler(root, backup)) return false;
+    } else if (current.empty() && replacing && had_compiler && !selected.count(L"compiler")) {
+        const auto marker = join_path(root, L".default");
+        MarkerInspection marker_info = inspect_marker(marker);
+        if (marker_info.state == MarkerState::Missing) {
+            if (path_exists(marker)) return fail(error, L"Default marker changed during update.");
+            if (!tx.removeOwnedDefaultCompiler(root, backup)) return false;
+        } else if (marker_info.state == MarkerState::Blank) {
+            BY_HANDLE_FILE_INFORMATION info{};
+            if (!regular_file_identity(marker, info) || !same_file_identity(info, marker_info.info))
+                return fail(error, L"Default marker changed during update.");
+            if (!tx.removeOwnedDefaultCompiler(root, backup)) return false;
+        } else if (marker_info.state == MarkerState::NonBlank) {
+            return fail(error, L"Default marker changed during update.");
+        }
     }
     if (!tx.commit(ensure_path_registry(root, error))) return false;
     emit_progress(progress, operation, L"done", kProgressTotal, kProgressTotal,

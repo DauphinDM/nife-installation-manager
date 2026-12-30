@@ -199,7 +199,9 @@ State/gating rules:
   that release or its owned root link. Foreign/different/directory/reparse
   entries, links to other releases, external paths, and marker naming another
   default are preserved; missing/blank markers stay absent/blank, new installs
-  and revisions without compiler skip cleanup, and rollback restores the
+  and revisions without compiler skip cleanup, marker state and identity are
+  revalidated immediately before cleanup (changes fail closed with
+  `Default marker changed during update.`), and rollback restores the
   version tree, links/compiler entry, and staging on failure. When `.default` is missing,
   empty/whitespace-only, or unreadable, uninstall clears only owned default
   artifacts pointing at the removed
