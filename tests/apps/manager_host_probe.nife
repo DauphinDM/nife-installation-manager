@@ -1216,6 +1216,43 @@ private i32 TestSameCardAfterDismissedError() {
     return 0;
 }
 
+private i32 TestCatalogMissingDescriptionClearsDetail() {
+    mut MC.State s = MC.NewState();
+    mut buffer releasesDoc = Buffer.New(65536);
+    mut buffer snapshotDoc = Buffer.New(65536);
+    mut buffer catalogDoc = Buffer.New(65536);
+    if (!LoadInitial(ref s, ref releasesDoc, ref snapshotDoc, ref catalogDoc)) { return 1; }
+    if (s.SelectedSlot != 1) { return 2; }
+    if (!s.Components[2].Valid ||
+        !MC.SpanStringEquals(in catalogDoc, s.Components[2].Description, "Example shaders")) { return 3; }
+    if (MC.BeginPending(ref s, MC.PendingCatalog, s.SelectedSlot, 0) != 1) { return 4; }
+    s.CatalogState = MC.CatalogLoading;
+    s.CatalogSlot = s.SelectedSlot;
+    ResetProbes();
+    mut buffer msg = Str.ToBuffer("{\"id\":1,\"ok\":true,\"data\":{\"version\":\"0.8.1\",\"legacy\":false,\"components\":[{\"id\":\"compiler\",\"name\":\"Compiler\",\"description\":\"Nife compiler\",\"group\":\"Toolchain\",\"requires\":[],\"installed\":true},{\"id\":\"examples\",\"name\":\"Examples\",\"group\":\"Extras\",\"requires\":[],\"installed\":false},{\"id\":\"lib-math\",\"name\":\"Math\",\"description\":\"Scalar math\",\"group\":\"Math\",\"requires\":[],\"installed\":true}]}}");
+    mut buffer requestBuf = Buffer.New(8192);
+    mut buffer cmd = Buffer.New(16384);
+    mut buffer token = Buffer.New(16384);
+    mut buffer decoded = Buffer.New(16384);
+    HandleHelperMessage(1, 1, ref s, in msg, Buffer.Length(in msg),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.CatalogState != MC.CatalogReady || s.CatalogSlot != 1) { return 5; }
+    if (MC.HasPending(s)) { return 6; }
+    if (s.ValidComponents != 3 || s.SelectedComponents != 2) { return 7; }
+    if (!s.Components[2].Valid || !MC.SpanStringEquals(in catalogDoc, s.Components[2].Id, "examples") ||
+        !MC.SpanStringEquals(in catalogDoc, s.Components[2].Name, "Examples") ||
+        !MC.SpanStringEquals(in catalogDoc, s.Components[2].Group, "Extras")) { return 8; }
+    if (MC.SpanIsString(in catalogDoc, s.Components[2].Description)) { return 9; }
+    if (s.Components[2].Installed || s.Components[2].Selected) { return 10; }
+    if (!MC.SpanStringEquals(in catalogDoc, s.Components[0].Description, "Nife compiler")) { return 11; }
+    if (!NeatLastCommandHas("\"neat\":\"update\",\"id\":\"comp-examples\"", "\"text\":\"Examples\"")) { return 12; }
+    if (!NeatLastCommandHas("\"neat\":\"update\",\"id\":\"comp-examples\"", "\"detail\":\"\"")) { return 13; }
+    if (!NeatLastCommandHas("\"neat\":\"update\",\"id\":\"comp-compiler\"", "\"detail\":\"Nife compiler\"")) { return 14; }
+    if (!NeatLastStatusHas("Ready")) { return 15; }
+    return 0;
+}
+
 public i32 Main() {
     mut i32 rc = TestRefreshSelection();
     if (rc != 0) { Console.WriteLine("host-probe: refresh selection failed"); return rc; }
@@ -1265,6 +1302,8 @@ public i32 Main() {
     if (rc != 0) { Console.WriteLine("host-probe: same-card pending overlap failed"); return 520 + rc; }
     rc = TestSameCardAfterDismissedError();
     if (rc != 0) { Console.WriteLine("host-probe: same-card dismissed error failed"); return 560 + rc; }
+    rc = TestCatalogMissingDescriptionClearsDetail();
+    if (rc != 0) { Console.WriteLine("host-probe: missing description detail clear failed"); return 600 + rc; }
     Console.WriteLine("manager-host-probe: ok");
     return 0;
 }

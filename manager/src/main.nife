@@ -91,9 +91,11 @@ private void SendComponentText(u64 host, i32 slot, in buffer doc, MC.Span name, 
     if (!AppendComponentSlotId(ref cmd, ref pos, slot)) { return; }
     if (!MC.AppendText(ref cmd, ref pos, "\",\"text\":")) { return; }
     if (!MC.AppendSpanBytes(ref cmd, ref pos, in doc, name)) { return; }
+    if (!MC.AppendText(ref cmd, ref pos, ",\"detail\":")) { return; }
     if (MC.SpanIsString(in doc, description)) {
-        if (!MC.AppendText(ref cmd, ref pos, ",\"detail\":")) { return; }
         if (!MC.AppendSpanBytes(ref cmd, ref pos, in doc, description)) { return; }
+    } else {
+        if (!MC.AppendText(ref cmd, ref pos, "\"\"")) { return; }
     }
     if (!MC.AppendText(ref cmd, ref pos, "}")) { return; }
     Neat.SendBuffer(host, in cmd, pos);

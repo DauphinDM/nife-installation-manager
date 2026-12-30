@@ -103,6 +103,9 @@ State/gating rules:
   string-array `components`; release entries require string `id`; catalog
   entries require string `id` and a catalog `version` matching the selected
   release id.
+- Component `update` commands always include `detail`: catalog entries with a
+  missing or non-string `description` send `detail` as an empty string, so
+  reused component rows clear stale descriptions.
 - Catalog loading waits while a refresh is pending, ignores a catalog response
   for a different selected slot, and reloads the catalog after a failed or
   malformed/oversized refresh response so component gating recovers.
@@ -224,8 +227,9 @@ The test validates the UI markup/CSS with `tools/neat/neat.py`, a native
 filter input), a host-command parser probe (batched `ids`, progress
 `value`, update/checked/disabled fields), and a host-message behavior probe
 using fake Neat/helper libraries and fixture helper responses (refresh
-selection restoration, stale/wrong-version catalog rejection, invalid and
-oversized response recovery), builds the Linux app, verifies staged
+selection restoration, stale/wrong-version catalog rejection, missing
+description detail clearing, invalid and oversized response recovery), builds
+the Linux app, verifies staged
 helpers and that no `libnifeweb.so` is linked or staged, compiles/runs
 `tests/apps/manager_core.nife` on Linux and under Wine, checks Windows
 app compilation when a Windows `neatui.dll` directory is provided, runs the
