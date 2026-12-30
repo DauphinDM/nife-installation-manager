@@ -424,6 +424,60 @@ public i32 Main() {
     length = MC.BuildRequestInstall(ref req, 41, in releasesText, in capacityCatalog, capacity);
     if (length <= 0 || !Same(in req, length, "{\"id\":41,\"command\":\"install\",\"version\":\"0.8.1\",\"components\":[\"lib-0\",\"lib-1\",\"lib-2\"]}")) { return 172; }
 
+    if (!MC.ReleasesResponseValid(in releasesText, Buffer.Length(in releasesText)) ||
+        !MC.SnapshotResponseValid(in snapshotText, Buffer.Length(in snapshotText)) ||
+        !MC.CatalogResponseValid(in catalogText, Buffer.Length(in catalogText))) { return 173; }
+    buffer badReleases = Str.ToBuffer("{\"id\":50,\"ok\":true,\"data\":{}}");
+    if (MC.ReleasesResponseValid(in badReleases, Buffer.Length(in badReleases))) { return 174; }
+    buffer badReleasesArray = Str.ToBuffer("{\"id\":50,\"ok\":true,\"data\":{\"releases\":{}}}");
+    if (MC.ReleasesResponseValid(in badReleasesArray, Buffer.Length(in badReleasesArray))) { return 175; }
+    buffer badSnapshotRoot = Str.ToBuffer("{\"id\":51,\"ok\":true,\"data\":{\"root\":7}}");
+    if (MC.SnapshotResponseValid(in badSnapshotRoot, Buffer.Length(in badSnapshotRoot))) { return 176; }
+    buffer badCatalogVersion = Str.ToBuffer("{\"id\":52,\"ok\":true,\"data\":{\"components\":[]}}");
+    if (MC.CatalogResponseValid(in badCatalogVersion, Buffer.Length(in badCatalogVersion))) { return 177; }
+    buffer badJson = Str.ToBuffer("{\"id\":53");
+    if (MC.ReleasesResponseValid(in badJson, Buffer.Length(in badJson)) ||
+        MC.SnapshotResponseValid(in badJson, Buffer.Length(in badJson)) ||
+        MC.CatalogResponseValid(in badJson, Buffer.Length(in badJson))) { return 178; }
+
+    buffer refreshedReleases = Str.ToBuffer("{\"id\":60,\"ok\":true,\"data\":{\"releases\":[{\"id\":\"0.9.0\",\"channel\":\"stable\",\"title\":\"Nife 0.9.0\",\"notes\":\"\"},{\"id\":\"nightly\",\"channel\":\"nightly\",\"title\":\"Nightly\",\"notes\":\"\"},{\"id\":\"0.8.1\",\"channel\":\"stable\",\"title\":\"Nife 0.8.1\",\"notes\":\"\"}]}}");
+    mut MC.State refreshState = MC.NewState();
+    refreshState.HelperReady = true;
+    refreshState.SnapshotLen = Buffer.Length(in snapshotText);
+    refreshState.ReleasesLen = Buffer.Length(in releasesText);
+    if (!MC.ApplySnapshot(ref refreshState, in snapshotText, in releasesText)) { return 179; }
+    if (!MC.ApplyReleases(ref refreshState, in releasesText, in snapshotText)) { return 180; }
+    if (refreshState.SelectedSlot != 1) { return 181; }
+    if (MC.DecodeSelectedReleaseId(refreshState, in releasesText, ref token) != 5) { return 182; }
+    if (!MC.SelectSlot(ref refreshState, 0) || refreshState.SelectedSlot != 0) { return 183; }
+    mut buffer previousId = Buffer.New(128);
+    i32 previousLength = MC.DecodeSelectedReleaseId(refreshState, in releasesText, ref previousId);
+    if (previousLength != 7 || !Same(in previousId, previousLength, "nightly")) { return 184; }
+    refreshState.ReleasesLen = Buffer.Length(in refreshedReleases);
+    if (!MC.ApplyReleases(ref refreshState, in refreshedReleases, in snapshotText)) { return 185; }
+    if (refreshState.SelectedSlot != 2) { return 186; }
+    if (MC.ClickUninstall(refreshState) != 1 || !refreshState.UninstallArmed) { return 187; }
+    mut i32 foundRelease = -1;
+    if (!MC.FindReleaseSlotByIdBytes(refreshState, in refreshedReleases, in previousId, previousLength, ref foundRelease) ||
+        foundRelease != 1) { return 188; }
+    if (!MC.SelectReleaseByIdBytes(ref refreshState, in refreshedReleases, in previousId, previousLength) ||
+        refreshState.SelectedSlot != 1 || refreshState.UninstallArmed || refreshState.UninstallTicks != 0) { return 189; }
+    if (refreshState.CatalogState != MC.CatalogNone || !MC.HasSelected(refreshState)) { return 190; }
+    buffer trimmedReleases = Str.ToBuffer("{\"id\":61,\"ok\":true,\"data\":{\"releases\":[{\"id\":\"0.9.0\",\"channel\":\"stable\",\"title\":\"Nife 0.9.0\",\"notes\":\"\"},{\"id\":\"0.8.1\",\"channel\":\"stable\",\"title\":\"Nife 0.8.1\",\"notes\":\"\"}]}}");
+    refreshState.ReleasesLen = Buffer.Length(in trimmedReleases);
+    if (!MC.ApplyReleases(ref refreshState, in trimmedReleases, in snapshotText)) { return 191; }
+    if (refreshState.SelectedSlot != 1 ||
+        !MC.SpanStringEquals(in trimmedReleases, refreshState.Releases[1].Id, "0.8.1")) { return 192; }
+    if (MC.SelectReleaseByIdBytes(ref refreshState, in trimmedReleases, in previousId, previousLength)) { return 193; }
+    if (refreshState.SelectedSlot != 1 ||
+        !MC.SpanStringEquals(in trimmedReleases, refreshState.Releases[1].Id, "0.8.1")) { return 194; }
+    if (MC.SelectReleaseByIdBytes(ref refreshState, in trimmedReleases, in previousId, 0)) { return 195; }
+    buffer wrongVersionCatalog = Str.ToBuffer("{\"id\":62,\"ok\":true,\"data\":{\"version\":\"0.9.0\",\"legacy\":false,\"components\":[{\"id\":\"compiler\",\"name\":\"Compiler\",\"description\":\"Nife compiler\",\"group\":\"Toolchain\",\"installed\":false}]}}");
+    if (!MC.CatalogResponseValid(in wrongVersionCatalog, Buffer.Length(in wrongVersionCatalog))) { return 196; }
+    refreshState.CatalogLen = Buffer.Length(in wrongVersionCatalog);
+    if (MC.ApplyCatalog(ref refreshState, in wrongVersionCatalog, in trimmedReleases)) { return 197; }
+    if (refreshState.CatalogState == MC.CatalogReady || refreshState.ValidComponents != 0) { return 198; }
+
     Console.WriteLine("manager-core: ok");
     return 0;
 }

@@ -219,6 +219,32 @@ def check_sources() -> None:
                    "BuildLibrariesHeadingToken", "CountGroupComponents"):
         if f"public bool {helper}(" not in core_src and f"public i32 {helper}(" not in core_src and f"public void {helper}(" not in core_src:
             raise AssertionError(f"manager_core.nife is missing {helper}")
+    for helper in ("ReleasesResponseValid", "SnapshotResponseValid", "CatalogResponseValid",
+                   "DecodeSelectedReleaseId", "FindReleaseSlotByIdBytes", "SelectReleaseByIdBytes"):
+        if f" {helper}(" not in core_src:
+            raise AssertionError(f"manager_core.nife is missing {helper}")
+    for helper in ("ReleasesResponseValid", "SnapshotResponseValid", "CatalogResponseValid",
+                   "DecodeSelectedReleaseId", "SelectReleaseByIdBytes"):
+        if f"MC.{helper}(" not in main_src:
+            raise AssertionError(f"main.nife must use {helper}")
+    maybe_start = main_src.find("private void MaybeRequestCatalog")
+    maybe_end = main_src.find("private void FinishIdleStatus", maybe_start)
+    if maybe_start < 0 or maybe_end <= maybe_start:
+        raise AssertionError("main.nife MaybeRequestCatalog not found")
+    if "HasPendingKind(s, MC.PendingRefresh)" not in main_src[maybe_start:maybe_end]:
+        raise AssertionError("MaybeRequestCatalog must wait for PendingRefresh")
+    helper_start = main_src.find("private void HandleHelperMessage")
+    if helper_start < 0:
+        raise AssertionError("main.nife HandleHelperMessage not found")
+    refresh_start = main_src.find("} else if (kind == MC.PendingRefresh) {", helper_start)
+    refresh_end = main_src.find("} else if (kind == MC.PendingCatalog) {", refresh_start)
+    if refresh_start < 0 or refresh_end <= refresh_start:
+        raise AssertionError("main.nife refresh response handler not found")
+    refresh_block = main_src[refresh_start:refresh_end]
+    if "DecodeSelectedReleaseId" not in refresh_block or "SelectReleaseByIdBytes" not in refresh_block:
+        raise AssertionError("refresh handler must preserve selected release by id")
+    if refresh_block.find("DecodeSelectedReleaseId") > refresh_block.find("Buffer.Copy"):
+        raise AssertionError("refresh handler must capture selected release id before overwriting releasesDoc")
     for helper in ("IsValidRange", "TryGetField", "ArrayLengthBytes", "ArrayItemBytes",
                    "DecodeStringBytes"):
         json_src = (NIFE_REPO / "lib" / "Json.nife").read_text(encoding="utf-8")

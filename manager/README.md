@@ -89,6 +89,16 @@ State/gating rules:
 
 - All requests and operations disable the action buttons, release cards, and
   component checkboxes while pending.
+- Refresh preserves the selected release by id when it is still listed,
+  regardless of slot changes; when it disappears, selection falls back to the
+  default, an installed release, a stable release, then the first release.
+- Helper responses are validated before replacing active snapshot, release, or
+  catalog documents; malformed snapshot/release responses preserve the prior
+  loaded state and show an error. Catalog responses must carry a `version`
+  matching the selected release id.
+- Catalog loading waits while a refresh is pending, ignores a catalog response
+  for a different selected slot, and reloads the catalog after a failed refresh
+  so component gating recovers.
 - `install` requires a ready catalog and at least one selected component; its
   label is `Apply changes` when the selected release is installed.
 - `repair`, `uninstall`, and `set-default` are hidden unless the selected release
