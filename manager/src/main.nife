@@ -680,7 +680,7 @@ private void RenderComponents(u64 host, ref MC.State s, in buffer catalogDoc, re
     if (s.CatalogState == MC.CatalogLoading) {
         SendUpdateStatic(host, "components-note", "Loading components...", ref cmd, ref token);
     } else if (s.CatalogState == MC.CatalogError) {
-        SendUpdateStatic(host, "components-note", "Components unavailable. Refresh to try again.", ref cmd, ref token);
+        SendUpdateStatic(host, "components-note", "Components unavailable. Refresh or select the release again to try again.", ref cmd, ref token);
     } else if (s.CatalogState == MC.CatalogReady) {
         if (s.ValidComponents == 0) {
             SendUpdateStatic(host, "components-note", "This release has no components.", ref cmd, ref token);

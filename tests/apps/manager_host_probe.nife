@@ -731,7 +731,7 @@ private i32 ForceCatalogError(ref MC.State s, ref buffer releasesDoc, ref buffer
     if (s.ValidComponents != 0 || s.SelectedComponents != 0) { return 3; }
     if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 4; }
     if (!NeatLastBannerTextHas("Components response was invalid") || !NeatLastStatusHas("Could not load components")) { return 5; }
-    if (!NeatHas("Components unavailable. Refresh to try again.")) { return 6; }
+    if (!NeatHas("Components unavailable. Refresh or select the release again to try again.")) { return 6; }
     if (MC.HasPending(s)) { return 7; }
     return 0;
 }
