@@ -420,20 +420,19 @@ private i32 FindEmphasisClose(in buffer data, i32 start, i32 width, i32 length) 
     if (contentStart >= length) { return -1; }
     if (IsNoteSpace(data[contentStart])) { return -1; }
     mut i32 i = contentStart;
-    while (i + width <= length) {
-        if (data[i] == 42) {
-            if (width == 1) {
-                if (i > contentStart && data[i - 1] != 42 &&
-                    (i + 1 >= length || data[i + 1] != 42) && !IsNoteSpace(data[i - 1]) &&
-                    (i + 1 >= length || !IsNoteAlphaNum(data[i + 1]))) {
-                    return i;
-                }
-            } else if (i + 1 < length && data[i + 1] == 42 && i > contentStart && !IsNoteSpace(data[i - 1]) &&
-                       (i + 2 >= length || !IsNoteAlphaNum(data[i + 2]))) {
-                return i;
-            }
+    while (i < length) {
+        if (data[i] != 42) {
+            i += 1;
+            continue;
         }
-        i += 1;
+        mut i32 runEnd = i;
+        while (runEnd < length && data[runEnd] == 42) { runEnd += 1; }
+        i32 run = runEnd - i;
+        if (run == width && i > contentStart && !IsNoteSpace(data[i - 1]) &&
+            (runEnd >= length || !IsNoteAlphaNum(data[runEnd]))) {
+            return i;
+        }
+        i = runEnd;
     }
     return -1;
 }
@@ -590,10 +589,10 @@ private i32 BuildNotesToken(ref buffer token, in buffer doc, MC.Span raw, ref bu
             }
         }
         if (byte == 42 && emphasisClose < 0) {
-            bool openBoundary = i == 0 || !IsNoteAlphaNum(decoded[i - 1]);
+            bool openBoundary = i == 0 || (decoded[i - 1] != 42 && !IsNoteAlphaNum(decoded[i - 1]));
             if (openBoundary) {
                 mut i32 width = 1;
-                if (i + 1 < length && decoded[i + 1] == 42) { width = 2; }
+                while (i + width < length && decoded[i + width] == 42) { width += 1; }
                 i32 close = FindEmphasisClose(in decoded, i, width, length);
                 if (close >= 0) {
                     emphasisClose = close;

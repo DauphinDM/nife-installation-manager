@@ -2417,6 +2417,16 @@ private i32 TestReleaseNoteMarkdown() {
     if (rc != 0) { return 180 + rc; }
     rc = ReleaseNoteExact("a___b___c", "a___b___c");
     if (rc != 0) { return 190 + rc; }
+    rc = ReleaseNoteExact("***triple***", "triple");
+    if (rc != 0) { return 200 + rc; }
+    rc = ReleaseNoteExact("****four****", "four");
+    if (rc != 0) { return 210 + rc; }
+    rc = ReleaseNoteExact("***a*** and **b**", "a and b");
+    if (rc != 0) { return 220 + rc; }
+    rc = ReleaseNoteExact("2**3 and 4**5", "2**3 and 4**5");
+    if (rc != 0) { return 230 + rc; }
+    rc = ReleaseNoteExact("***a", "***a");
+    if (rc != 0) { return 240 + rc; }
     return 0;
 }
 

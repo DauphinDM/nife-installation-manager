@@ -91,11 +91,13 @@ Display/status ids updated by the host: `release-slot-0`..`release-slot-7`
 `release-notes` (Markdown flattened to a short paragraph: only real Markdown
 markers are stripped — leading heading `#+` at line start, leading `>`
 blockquotes, line-start `-`/`*`/`+` bullets followed by whitespace, and paired
-`**`/`*` or matching `_` runs (`_`/`__`/`___`/…) /backtick delimiters — while inline punctuation such as `C#`,
-`2*3`, `a > b`, and unmatched markers is preserved, underscore pairs count
-only when the opening `_` is not preceded by an ASCII letter/digit and the
-closing `_` is not followed by one (so `snake_case_name`, `foo_bar_baz`,
-paths, and URLs stay literal), and paired backtick code keeps its content
+matching `*` or `_` runs (`*`/`**`/`***`/… and `_`/`__`/`___`/…) /backtick
+delimiters — while inline punctuation such as `C#`, `2*3`, `2**3`, `a > b`,
+and unmatched markers is preserved, `*` and `_` pairs count only when the
+opening run is not preceded by an ASCII letter/digit (or the same delimiter)
+and the closing run matches the opening width and is not followed by an ASCII
+letter/digit (so `snake_case_name`, `foo_bar_baz`, paths, URLs, and
+multiplication stay literal), and paired backtick code keeps its content
 including `#`/`*`/`_`; notes over 260
 bytes are truncated at the last space with `...`, or keep the retained prefix
 with `...` when it has no space, dropping any incomplete trailing UTF-8 code
