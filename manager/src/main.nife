@@ -436,6 +436,35 @@ private i32 FindEmphasisClose(in buffer data, i32 start, i32 width, i32 length) 
     return -1;
 }
 
+private bool IsNoteAlphaNum(i32 byte) {
+    if (byte >= 48 && byte <= 57) { return true; }
+    if (byte >= 65 && byte <= 90) { return true; }
+    if (byte >= 97 && byte <= 122) { return true; }
+    return false;
+}
+
+private i32 FindUnderscoreClose(in buffer data, i32 start, i32 width, i32 length) {
+    i32 contentStart = start + width;
+    if (contentStart >= length) { return -1; }
+    if (IsNoteSpace(data[contentStart])) { return -1; }
+    mut i32 i = contentStart;
+    while (i < length) {
+        if (data[i] != 95) {
+            i += 1;
+            continue;
+        }
+        mut i32 runEnd = i;
+        while (runEnd < length && data[runEnd] == 95) { runEnd += 1; }
+        i32 run = runEnd - i;
+        if (run == width && i > contentStart && !IsNoteSpace(data[i - 1]) &&
+            (runEnd >= length || !IsNoteAlphaNum(data[runEnd]))) {
+            return i;
+        }
+        i = runEnd;
+    }
+    return -1;
+}
+
 private void TrimIncompleteUtf8(in buffer decoded, ref i32 count) {
     if (count <= 0) { return; }
     mut i32 end = count;
@@ -568,6 +597,25 @@ private i32 BuildNotesToken(ref buffer token, in buffer doc, MC.Span raw, ref bu
                 lineStart = false;
                 i += width;
                 continue;
+            }
+        }
+        if (byte == 95 && emphasisClose < 0) {
+            bool openBoundary = i == 0 || (decoded[i - 1] != 95 && !IsNoteAlphaNum(decoded[i - 1]));
+            if (openBoundary) {
+                mut i32 width = 1;
+                if (i + 1 < length && decoded[i + 1] == 95) { width = 2; }
+                mut i32 runEnd = i + width;
+                while (runEnd < length && decoded[runEnd] == 95) { runEnd += 1; }
+                if (runEnd == i + width) {
+                    i32 close = FindUnderscoreClose(in decoded, i, width, length);
+                    if (close >= 0) {
+                        emphasisClose = close;
+                        emphasisWidth = width;
+                        lineStart = false;
+                        i += width;
+                        continue;
+                    }
+                }
             }
         }
         lineStart = false;

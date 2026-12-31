@@ -2391,6 +2391,24 @@ private i32 TestReleaseNoteMarkdown() {
     if (rc != 0) { return 50 + rc; }
     rc = ReleaseNoteExact("a ` b", "a ` b");
     if (rc != 0) { return 60 + rc; }
+    rc = ReleaseNoteExact("_italic_", "italic");
+    if (rc != 0) { return 70 + rc; }
+    rc = ReleaseNoteExact("__bold__", "bold");
+    if (rc != 0) { return 80 + rc; }
+    rc = ReleaseNoteExact("a _b_ c __d__ e", "a b c d e");
+    if (rc != 0) { return 90 + rc; }
+    rc = ReleaseNoteExact("snake_case_name", "snake_case_name");
+    if (rc != 0) { return 100 + rc; }
+    rc = ReleaseNoteExact("foo_bar_baz", "foo_bar_baz");
+    if (rc != 0) { return 110 + rc; }
+    rc = ReleaseNoteExact("C:\\\\path\\\\foo_bar.txt", "C:\\\\path\\\\foo_bar.txt");
+    if (rc != 0) { return 120 + rc; }
+    rc = ReleaseNoteExact("https://example.com/foo_bar_baz", "https://example.com/foo_bar_baz");
+    if (rc != 0) { return 130 + rc; }
+    rc = ReleaseNoteExact("a _ b", "a _ b");
+    if (rc != 0) { return 140 + rc; }
+    rc = ReleaseNoteExact("`_code_var_`", "_code_var_");
+    if (rc != 0) { return 150 + rc; }
     return 0;
 }
 
