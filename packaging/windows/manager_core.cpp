@@ -526,13 +526,14 @@ struct MarkerInspection {
     HANDLE handle = INVALID_HANDLE_VALUE;
     BY_HANDLE_FILE_INFORMATION info{};
     std::wstring error;
+    std::wstring text;
 
     MarkerInspection() = default;
     MarkerInspection(const MarkerInspection&) = delete;
     MarkerInspection& operator=(const MarkerInspection&) = delete;
     MarkerInspection(MarkerInspection&& other) noexcept
         : state(other.state), handle(other.handle), info(other.info),
-          error(std::move(other.error)) {
+          error(std::move(other.error)), text(std::move(other.text)) {
         other.handle = INVALID_HANDLE_VALUE;
     }
     ~MarkerInspection() {
@@ -580,7 +581,8 @@ MarkerInspection inspect_marker(const std::wstring& marker) {
         result.error = L"Cannot read default marker: " + win_error(read_error);
         return result;
     }
-    result.state = trim_ws(text).empty() ? MarkerState::Blank : MarkerState::NonBlank;
+    result.text = std::move(text);
+    result.state = trim_ws(result.text).empty() ? MarkerState::Blank : MarkerState::NonBlank;
     return result;
 }
 
@@ -2539,9 +2541,9 @@ bool Manager::saveConfig(std::wstring& error) const {
 }
 
 std::wstring Manager::defaultVersion() const {
-    std::wstring id;
-    read_text_file(join_path(root_, L".default"), id);
-    return trim_ws(id);
+    const MarkerInspection marker = inspect_marker(join_path(root_, L".default"));
+    if (marker.state != MarkerState::NonBlank) return {};
+    return trim_ws(marker.text);
 }
 
 bool Manager::openRoot(std::wstring& error) const {

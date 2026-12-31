@@ -732,6 +732,23 @@ def apply_cleanup_checks(cli, drive, run, env, cwd, manager):
     assert current.st_mtime_ns == compiler_stat.st_mtime_ns
     assert_no_staging(reparse_marker_path)
 
+    marker_target.write_bytes(b"1.0.0\n")
+    status = cli("--status", reparse_marker_root)
+    assert "1.0.0" in status and "(default)" not in status, status
+    for args in (("--default", reparse_marker_root, "1.0.0"),
+                 ("--repair", reparse_marker_root, "1.0.0"),
+                 ("--install", reparse_marker_root, "1.0.0", "compiler")):
+        cli(*args, expected=1, stderr_contains="Unsafe default compiler destination")
+        run(link_helper, "--check", r"C:\Nife Apply Marker Reparse\.default", marker_target_win)
+        assert marker_target.read_bytes() == b"1.0.0\n"
+        assert tree_files(stable) == baseline
+        assert compiler.read_bytes() == b"compiler-stable"
+        current = compiler.stat()
+        assert current.st_ino == compiler_stat.st_ino
+        assert current.st_mtime_ns == compiler_stat.st_mtime_ns
+        assert_no_staging(reparse_marker_path)
+    assert "(default)" not in cli("--status", reparse_marker_root)
+
     locked_marker_path = drive / "Nife Apply Marker Locked"
     locked_marker_root = r"C:\Nife Apply Marker Locked"
     stable = locked_marker_path / "1.0.0"
@@ -1245,6 +1262,37 @@ def worker_checks(run, manager, drive):
                 assert extended_path.joinpath(*segments).is_dir()
         finally:
             shutil.rmtree(extended_path, ignore_errors=True)
+
+    reparse_root_path = drive / "Worker Reparse Default"
+    reparse_root = r"C:\Worker Reparse Default"
+    marker = reparse_root_path / ".default"
+    target = drive / "WorkerReparseDefaultTarget.txt"
+    link_helper = drive / "NifeWorkerReparseHelper.exe"
+    subprocess.run(["x86_64-w64-mingw32-g++", "-std=c++20", "-O2", "-static", "-municode",
+                    REPO / "tests/windows_manager_link.cpp", "-o", link_helper], check=True)
+    try:
+        run(manager, "--install", reparse_root, "1.0.0", "compiler")
+        assert marker.read_text().strip() == "1.0.0"
+        target.write_bytes(b"1.0.0\n")
+        marker.unlink()
+        run(link_helper, r"C:\Worker Reparse Default\.default", r"C:\WorkerReparseDefaultTarget.txt")
+        run(link_helper, "--check", r"C:\Worker Reparse Default\.default",
+            r"C:\WorkerReparseDefaultTarget.txt")
+        status = run(manager, "--status", reparse_root)
+        assert "1.0.0" in status and "(default)" not in status, status
+        reply = json.loads(run(probe, reparse_root, json.dumps({"id": 1, "command": "snapshot"})))
+        assert reply["id"] == 1 and reply["ok"] is True, reply
+        state = reply["data"]
+        assert state["defaultVersion"] == "", state
+        assert len(state["installed"]) == 1, state
+        item, = state["installed"]
+        assert item["id"] == "1.0.0" and item["isDefault"] is False, state
+        run(link_helper, "--check", r"C:\Worker Reparse Default\.default",
+            r"C:\WorkerReparseDefaultTarget.txt")
+        assert target.read_bytes() == b"1.0.0\n"
+    finally:
+        shutil.rmtree(reparse_root_path, ignore_errors=True)
+        target.unlink(missing_ok=True)
 
 
 def setup_checks(run, setup, manager, drive, machine):

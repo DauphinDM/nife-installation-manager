@@ -212,6 +212,10 @@ State/gating rules:
   64 KiB, or marker identity/path changes before replacement fail closed with
   `Cannot read default marker`/`Default marker is too large`/`Default marker changed during update.` (or the existing
   unsafe-destination error) and never fall through to the normal replace path.
+  Snapshot/status default discovery uses the same regular non-reparse marker
+  classification, so missing, blank, unreadable, oversized, directory, or
+  reparse `.default` markers report no default and reparse targets are never
+  followed.
   In the conservative path, `<root>/bin/nifec.exe` is accepted only when it is
   a regular non-reparse file whose bytes exactly match the target release's
   `bin/nifec.exe`; then only `.default` is revalidated and restored to `<id>\n`
