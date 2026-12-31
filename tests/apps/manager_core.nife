@@ -448,6 +448,50 @@ public i32 Main() {
     buffer filterPersist = Str.ToBuffer("MATH");
     if (!MC.SetComponentFilter(ref s, in filterPersist, Buffer.Length(in filterPersist))) { return 89; }
 
+    mut MC.State escaped = MC.NewState();
+    escaped.HelperReady = true;
+    escaped.SnapshotLen = Buffer.Length(in snapshotText);
+    escaped.ReleasesLen = Buffer.Length(in releasesText);
+    if (!MC.ApplySnapshot(ref escaped, in snapshotText, in releasesText) ||
+        !MC.ApplyReleases(ref escaped, in releasesText, in snapshotText)) { return 221; }
+    buffer escapedCatalog = Str.ToBuffer("{\"id\":81,\"ok\":true,\"data\":{\"version\":\"0.8.1\",\"legacy\":false,\"components\":[{\"id\":\"compiler\",\"name\":\"Compiler\",\"description\":\"Native XML\\/CSS declarative UI toolkit (GTK 3\\/Win32)\",\"group\":\"Toolchain\",\"installed\":true},{\"id\":\"examples\",\"name\":\"Examples\",\"description\":\"Escapes \\\"quoted\\\" and backslash \\\\ and unicode \\u00e9\",\"group\":\"Extras\",\"installed\":false},{\"id\":\"lib-css\",\"name\":\"XML\\/CSS Helper\",\"description\":\"Library helper\",\"group\":\"Libraries\",\"installed\":false}]}}");
+    escaped.CatalogLen = Buffer.Length(in escapedCatalog);
+    if (!MC.ApplyCatalog(ref escaped, in escapedCatalog, in releasesText) || escaped.ValidComponents != 3) { return 222; }
+    buffer escapedSlash = Str.ToBuffer("XML/CSS");
+    if (!MC.SetComponentFilter(ref escaped, in escapedSlash, Buffer.Length(in escapedSlash))) { return 223; }
+    if (!MC.ComponentMatchesFilter(escaped, in escapedCatalog, 0) ||
+        !MC.ComponentMatchesFilter(escaped, in escapedCatalog, 5) ||
+        MC.ComponentMatchesFilter(escaped, in escapedCatalog, 2) ||
+        MC.CountVisibleComponents(escaped, in escapedCatalog) != 2) { return 224; }
+    buffer escapedCase = Str.ToBuffer("gtk 3/wIn32");
+    if (!MC.SetComponentFilter(ref escaped, in escapedCase, Buffer.Length(in escapedCase))) { return 225; }
+    if (!MC.ComponentMatchesFilter(escaped, in escapedCatalog, 0) ||
+        MC.ComponentMatchesFilter(escaped, in escapedCatalog, 2) ||
+        MC.CountVisibleComponents(escaped, in escapedCatalog) != 1) { return 226; }
+    buffer escapedQuote = Str.ToBuffer("\"quoted\"");
+    if (!MC.SetComponentFilter(ref escaped, in escapedQuote, Buffer.Length(in escapedQuote))) { return 227; }
+    if (!MC.ComponentMatchesFilter(escaped, in escapedCatalog, 2) ||
+        MC.ComponentMatchesFilter(escaped, in escapedCatalog, 0) ||
+        MC.CountVisibleComponents(escaped, in escapedCatalog) != 1) { return 228; }
+    buffer escapedBackslash = Str.ToBuffer("backslash \\ and");
+    if (!MC.SetComponentFilter(ref escaped, in escapedBackslash, Buffer.Length(in escapedBackslash))) { return 229; }
+    if (!MC.ComponentMatchesFilter(escaped, in escapedCatalog, 2) ||
+        MC.CountVisibleComponents(escaped, in escapedCatalog) != 1) { return 230; }
+    buffer escapedUnicode = Str.ToBuffer("unicode é");
+    if (!MC.SetComponentFilter(ref escaped, in escapedUnicode, Buffer.Length(in escapedUnicode))) { return 231; }
+    if (!MC.ComponentMatchesFilter(escaped, in escapedCatalog, 2) ||
+        MC.CountVisibleComponents(escaped, in escapedCatalog) != 1) { return 232; }
+    buffer escapedRaw = Str.ToBuffer("XML\\/CSS");
+    if (!MC.SetComponentFilter(ref escaped, in escapedRaw, Buffer.Length(in escapedRaw))) { return 233; }
+    if (MC.ComponentMatchesFilter(escaped, in escapedCatalog, 0) ||
+        MC.ComponentMatchesFilter(escaped, in escapedCatalog, 5) ||
+        MC.CountVisibleComponents(escaped, in escapedCatalog) != 0) { return 234; }
+    buffer escapedNone = Str.ToBuffer("NoSuchComponent");
+    if (!MC.SetComponentFilter(ref escaped, in escapedNone, Buffer.Length(in escapedNone))) { return 235; }
+    if (MC.ComponentMatchesFilter(escaped, in escapedCatalog, 0) ||
+        MC.ComponentMatchesFilter(escaped, in escapedCatalog, 2) ||
+        MC.CountVisibleComponents(escaped, in escapedCatalog) != 0) { return 236; }
+
     if (!MC.ToggleComponent(ref s, 6, true) || s.SelectedComponents != 3) { return 27; }
     if (!MC.ToggleSelectAll(ref s) || s.SelectedComponents != 4 || !MC.AllComponentsSelected(s)) { return 28; }
     if (!MC.ToggleSelectAll(ref s) || s.SelectedComponents != 0 || MC.CanInstall(s)) { return 29; }

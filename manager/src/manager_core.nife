@@ -516,19 +516,20 @@ public bool SetComponentFilter(ref State s, in buffer raw, i32 length) {
     return true;
 }
 
-private bool SpanContainsFilter(in buffer doc, Span span, in State s) {
+private bool SpanContainsFilter(in buffer doc, Span span, in State s, ref buffer decoded) {
     if (!SpanIsString(in doc, span)) { return false; }
     i32 contentLength = span.Length - 2;
     if (s.FilterLength <= 0) { return true; }
     if (contentLength < s.FilterLength) { return false; }
-    i32 contentStart = span.Offset + 1;
-    i32 last = contentLength - s.FilterLength;
+    i32 decodedLength = Json.DecodeStringBytes(in doc, span.Offset, span.Length, ref decoded);
+    if (decodedLength < 0 || decodedLength < s.FilterLength) { return false; }
+    i32 last = decodedLength - s.FilterLength;
     mut i32 start = 0;
     while (start <= last) {
         mut i32 j = 0;
         mut bool matched = true;
         while (j < s.FilterLength) {
-            if (LowerByte(doc[contentStart + start + j]) != s.Filter[j]) { matched = false; break; }
+            if (LowerByte(decoded[start + j]) != s.Filter[j]) { matched = false; break; }
             j += 1;
         }
         if (matched) { return true; }
@@ -540,8 +541,15 @@ private bool SpanContainsFilter(in buffer doc, Span span, in State s) {
 public bool ComponentMatchesFilter(in State s, in buffer catalogDoc, i32 slot) {
     if (slot < 0 || slot >= MaxComponents || !s.Components[slot].Valid) { return false; }
     if (s.FilterLength <= 0) { return true; }
-    if (SpanContainsFilter(in catalogDoc, s.Components[slot].Name, in s)) { return true; }
-    return SpanContainsFilter(in catalogDoc, s.Components[slot].Description, in s);
+    Span name = s.Components[slot].Name;
+    Span description = s.Components[slot].Description;
+    mut i32 capacity = 0;
+    if (SpanIsString(in catalogDoc, name) && name.Length - 2 > capacity) { capacity = name.Length - 2; }
+    if (SpanIsString(in catalogDoc, description) && description.Length - 2 > capacity) { capacity = description.Length - 2; }
+    if (capacity <= 0) { return false; }
+    mut buffer scratch = Buffer.New(capacity);
+    if (SpanContainsFilter(in catalogDoc, name, in s, ref scratch)) { return true; }
+    return SpanContainsFilter(in catalogDoc, description, in s, ref scratch);
 }
 
 private bool SlotHasGroup(in buffer doc, in ComponentSlot slot) {

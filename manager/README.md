@@ -74,7 +74,7 @@ theme="dark" name="nife-installation-manager">`.
 | --- | --- | --- |
 | `refresh-releases` | `refresh-releases` | Send `snapshot` and `refresh` to reload installed versions and releases. |
 | `release-0`..`release-7` | `select-release` click (id identifies slot) | Select a release card; host loads its `catalog`. |
-| `component-filter` | `input` | Case-insensitive filter over component name/description, updating visible rows and match note. |
+| `component-filter` | `input` | ASCII case-insensitive filter over decoded component name/description JSON string content (including escaped `/`, `"`, `\`, and Unicode), updating visible rows and match note. |
 | `comp-compiler`, `comp-libraries`, `comp-examples`, `comp-engine`, `comp-docs` | `change` (id identifies component) | Standard component selection. |
 | `comp-lib-0`..`comp-lib-47` | `change` (id identifies component) | Library component selection (up to 48 catalog libraries), ordered by catalog group. |
 | `select-all` | `select-all` | Select all valid components or clear all. |
