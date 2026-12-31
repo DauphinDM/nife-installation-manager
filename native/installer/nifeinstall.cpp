@@ -33,6 +33,7 @@ namespace fs = std::filesystem;
 using std::string;
 using Names = std::set<string>;
 constexpr size_t kBridgeLimit = 65536;
+constexpr size_t kMaxMarkerBytes = 65536;
 constexpr size_t kMaxJsonBodyBytes = 16u << 20;
 constexpr size_t kMaxDecompressedBytes = 512u << 20;
 constexpr size_t kMaxFileBytes = 256u << 20;
@@ -343,11 +344,24 @@ void writeFile(const fs::path &path, const string &data) {
 }
 
 string readMarker(const fs::path &path) {
-    if (!regular(path) || fs::file_size(path) > 256) return {};
-    std::ifstream in(path);
-    string value;
-    in >> value;
-    return value;
+    if (!regular(path)) return {};
+    std::error_code error;
+    auto size = fs::file_size(path, error);
+    if (error || size > kMaxMarkerBytes) return {};
+    std::ifstream in(path, std::ios::binary);
+    if (!in.good()) return {};
+    string content;
+    std::array<char, 4096> buffer;
+    while (in) {
+        in.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+        content.append(buffer.data(), static_cast<size_t>(in.gcount()));
+        if (content.size() > kMaxMarkerBytes) return {};
+    }
+    if (in.bad()) return {};
+    auto first = content.find_first_not_of(" \t\r\n\f\v");
+    if (first == string::npos) return {};
+    auto end = content.find_first_of(" \t\r\n\f\v", first);
+    return content.substr(first, end == string::npos ? string::npos : end - first);
 }
 
 struct MarkerInspection {
@@ -378,7 +392,7 @@ MarkerInspection inspectDefaultMarker(const fs::path &root) {
     while (in) {
         in.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
         content.append(buffer.data(), static_cast<size_t>(in.gcount()));
-        if (content.size() > 65536)
+        if (content.size() > kMaxMarkerBytes)
             return {MarkerInspection::State::Error, {}, "Default marker is too large."};
     }
     if (in.bad()) return {MarkerInspection::State::Error, {}, "Cannot read default marker."};

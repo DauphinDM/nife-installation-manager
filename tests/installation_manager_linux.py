@@ -395,6 +395,43 @@ def exercise_defaults(lib, home):
         finally:
             manager.destroy(manager.handle)
 
+        padded_root = extra_home / "data/default-padded-marker"
+        manager = Manager(lib, root=padded_root)
+        try:
+            request = manager.request
+            stable = padded_root / STABLE
+            compiler = stable / "bin/nifec"
+            default = padded_root / "bin/nifec"
+            marker = padded_root / ".default"
+            snapshot = request("install", STABLE, components=["compiler"])
+            assert snapshot["defaultVersion"] == STABLE
+            assert default.samefile(compiler) and user_bin.samefile(compiler)
+            padded = f"{STABLE}{' ' * 300}".encode()
+            assert 256 < len(padded) <= 65536
+            marker.write_bytes(padded)
+            snapshot = request("snapshot")
+            installed = {item["id"]: item for item in snapshot["installed"]}
+            assert snapshot["defaultVersion"] == STABLE, snapshot
+            assert installed[STABLE]["isDefault"] is True
+            assert marker.read_bytes() == padded
+            oversized = f"{STABLE}{' ' * 65536}".encode()
+            assert len(oversized) > 65536
+            marker.write_bytes(oversized)
+            snapshot = request("snapshot")
+            installed = {item["id"]: item for item in snapshot["installed"]}
+            assert snapshot["defaultVersion"] == "", snapshot
+            assert installed[STABLE]["isDefault"] is False
+            assert marker.read_bytes() == oversized
+            marker.write_bytes(padded)
+            snapshot = request("uninstall", STABLE)
+            assert snapshot["defaultVersion"] == "" and not snapshot["installed"], snapshot
+            assert not marker.exists()
+            assert not stable.exists()
+            assert not default.exists() and not default.is_symlink()
+            assert not user_bin.exists() and not user_bin.is_symlink()
+        finally:
+            manager.destroy(manager.handle)
+
         heal_root = extra_home / "data/default-heal"
         manager = Manager(lib, root=heal_root)
         try:
