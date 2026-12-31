@@ -212,16 +212,41 @@ std::wstring strip_trailing_slashes_any(std::wstring value) {
 // Paths and filesystem (file APIs use extended-length paths)
 // ---------------------------------------------------------------------------
 
+bool is_drive_letter(wchar_t ch) {
+    return (ch >= L'A' && ch <= L'Z') || (ch >= L'a' && ch <= L'z');
+}
+
 std::wstring parent_dir(const std::wstring& path) {
-    const size_t end = path.size();
-    if (end == 0) return {};
-    size_t pos = path.find_last_of(L"\\/");
-    if (pos == std::wstring::npos) return {};
-    if (pos == 2 && path[1] == L':') return path.substr(0, 3);
-    if (pos == 0) return path.substr(0, 1);
-    if (pos == 3 && path.rfind(L"\\\\?\\", 0) == 0 && path.size() >= 6) {
-        return path.substr(0, 6);
+    if (path.empty()) return {};
+    if (path.rfind(L"\\\\?\\", 0) == 0) {
+        if (path.size() >= 5 && is_drive_letter(path[4]) &&
+            (path.size() == 5 || path[5] == L':')) {
+            if (path.size() < 7 || (path[6] != L'\\' && path[6] != L'/')) return path;
+            constexpr size_t root_len = 7;
+            if (path.size() == root_len) return path;
+            const size_t pos = path.find_last_of(L"\\/");
+            if (pos == std::wstring::npos || pos <= root_len - 1) {
+                return path.substr(0, root_len);
+            }
+            return path.substr(0, pos);
+        }
+        if (path.rfind(L"\\\\?\\UNC\\", 0) == 0) {
+            const size_t server_end = path.find_first_of(L"\\/", 8);
+            if (server_end == std::wstring::npos) return path;
+            const size_t share_end = path.find_first_of(L"\\/", server_end + 1);
+            if (share_end == std::wstring::npos) return path;
+            if (path.size() == share_end) return path;
+            const size_t pos = path.find_last_of(L"\\/");
+            if (pos == std::wstring::npos || pos <= share_end) {
+                return path.substr(0, share_end);
+            }
+            return path.substr(0, pos);
+        }
     }
+    const size_t pos = path.find_last_of(L"\\/");
+    if (pos == std::wstring::npos) return {};
+    if (pos == 2 && path.size() >= 3 && path[1] == L':') return path.substr(0, 3);
+    if (pos == 0) return path.substr(0, 1);
     return path.substr(0, pos);
 }
 
@@ -237,6 +262,8 @@ std::wstring strip_trailing_slashes(std::wstring value) {
         value.pop_back();
     }
     if (value.size() == 2 && value[1] == L':') value.push_back(L'\\');
+    if (value.size() == 6 && value.rfind(L"\\\\?\\", 0) == 0 &&
+        is_drive_letter(value[4]) && value[5] == L':') value.push_back(L'\\');
     return value;
 }
 
@@ -641,6 +668,13 @@ bool remove_tree(const std::wstring& normal_dir, std::wstring& err) {
     const DWORD attrs = GetFileAttributesW(ext.c_str());
     if (attrs == INVALID_FILE_ATTRIBUTES) return true;
     if (!(attrs & FILE_ATTRIBUTE_DIRECTORY)) {
+        if ((attrs & FILE_ATTRIBUTE_READONLY) && !(attrs & FILE_ATTRIBUTE_REPARSE_POINT) &&
+            !SetFileAttributesW(ext.c_str(), attrs & ~FILE_ATTRIBUTE_READONLY)) {
+            const DWORD code = GetLastError();
+            if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND) return true;
+            err = L"Cannot delete '" + normal_dir + L"': " + win_error(code);
+            return false;
+        }
         if (!DeleteFileW(ext.c_str())) {
             const DWORD code = GetLastError();
             if (code != ERROR_FILE_NOT_FOUND && code != ERROR_PATH_NOT_FOUND) {
@@ -686,6 +720,14 @@ bool remove_tree(const std::wstring& normal_dir, std::wstring& err) {
     }
     for (const auto& child : children) {
         if (!remove_tree(child, err)) return false;
+    }
+    if (attrs & FILE_ATTRIBUTE_READONLY) {
+        if (!SetFileAttributesW(ext.c_str(), attrs & ~FILE_ATTRIBUTE_READONLY)) {
+            const DWORD code = GetLastError();
+            if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND) return true;
+            err = L"Cannot remove directory '" + normal_dir + L"': " + win_error(code);
+            return false;
+        }
     }
     if (!RemoveDirectoryW(ext.c_str())) {
         const DWORD code = GetLastError();

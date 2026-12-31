@@ -1000,6 +1000,31 @@ def uninstall_checks(cli, drive, run):
     assert current.st_mtime_ns == before.st_mtime_ns
     assert_no_staging(foreign_path)
 
+    readonly_path = drive / "Nife Uninstall Readonly"
+    readonly_root = r"C:\Nife Uninstall Readonly"
+    stable = readonly_path / "1.0.0"
+    marker = readonly_path / ".default"
+    compiler = readonly_path / "bin/nifec.exe"
+    cli("--install", readonly_root, "1.0.0", "compiler")
+    local = stable / "custom/local.nife"
+    local.parent.mkdir(parents=True)
+    local.write_bytes(b"local")
+    readonly = stable / "custom/readonly.txt"
+    readonly.write_bytes(b"readonly")
+    readonly.chmod(0o444)
+    try:
+        cli("--repair", readonly_root, "1.0.0")
+        assert local.read_bytes() == b"local"
+        assert readonly.read_bytes() == b"readonly"
+        assert_compiler_installed(stable)
+        assert_no_staging(readonly_path)
+        cli("--uninstall", readonly_root, "1.0.0")
+        assert not stable.exists() and not marker.exists() and not compiler.exists()
+        assert_no_staging(readonly_path)
+    finally:
+        if readonly.parent.exists():
+            readonly.chmod(0o644)
+
     directory_path = drive / "Nife Uninstall Directory"
     directory_root = r"C:\Nife Uninstall Directory"
     stable = directory_path / "1.0.0"
@@ -1120,6 +1145,32 @@ def assert_worker_progress(operation, events):
     assert all(100 <= event["done"] <= 200 for event in extract), extract
 
 
+def extended_root_checks(cli, drive):
+    root = r"\\?\C:\Nife Extended"
+    path = drive / "Nife Extended"
+    try:
+        cli("--install", root, "1.0.0", "compiler,lib-vector")
+        stable = path / "1.0.0"
+        assert (path / ".default").read_text().strip() == "1.0.0"
+        assert (path / "bin/nifec.exe").read_bytes() == b"compiler-stable"
+        assert_compiler_installed(stable)
+        assert (stable / "share/nife/lib/Vector.nife").read_text() == "Vector" * 500
+        assert "1.0.0 (default)" in cli("--status", root)
+        nested = stable / "custom/nested/deep"
+        nested.mkdir(parents=True)
+        (nested / "local.txt").write_bytes(b"local")
+        cli("--repair", root, "1.0.0")
+        assert (nested / "local.txt").read_bytes() == b"local"
+        assert_compiler_installed(stable)
+        assert_no_staging(path)
+        cli("--uninstall", root, "1.0.0")
+        assert not stable.exists()
+        assert not (path / ".default").exists() and not (path / "bin/nifec.exe").exists()
+        assert_no_staging(path)
+    finally:
+        shutil.rmtree(path, ignore_errors=True)
+
+
 def worker_checks(run, manager, drive):
     tmp = drive / "probe"
     tmp.mkdir()
@@ -1175,6 +1226,25 @@ def worker_checks(run, manager, drive):
     assert failed["id"] == 1 and failed["ok"] is False, failed
     assert "Invalid library catalog" in failed["error"], failed
     assert "data" not in failed and "components" not in failed, failed
+    long_segments = ("Long Segment " + "x" * 60, "y" * 80, "z" * 80)
+    long_root = r"\\?\C:\Worker Extended Long" + "\\" + "\\".join(long_segments)
+    extended_roots = (
+        (r"\\?\C:\Worker Extended", drive / "Worker Extended", ()),
+        (long_root, drive / "Worker Extended Long", long_segments),
+    )
+    for extended_root, extended_path, segments in extended_roots:
+        try:
+            reply = json.loads(run(probe, extended_root,
+                                   json.dumps({"id": 1, "command": "snapshot"})))
+            assert reply["id"] == 1 and reply["ok"] is True, reply
+            state = reply["data"]
+            assert state["root"] == extended_root, state
+            assert state["installed"] == [] and state["defaultVersion"] == "", state
+            assert extended_path.is_dir()
+            if segments:
+                assert extended_path.joinpath(*segments).is_dir()
+        finally:
+            shutil.rmtree(extended_path, ignore_errors=True)
 
 
 def setup_checks(run, setup, manager, drive, machine):
@@ -1239,6 +1309,7 @@ def main():
                 cli = partial(run, manager)
                 lifecycle(cli, drive)
                 uninstall_checks(cli, drive, run)
+                extended_root_checks(cli, drive)
                 heal_checks(cli, drive, run)
                 empty_marker_checks(cli, drive, env, tmp)
                 apply_cleanup_checks(cli, drive, run, env, tmp, manager)
