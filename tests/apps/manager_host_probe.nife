@@ -210,6 +210,34 @@ private i32 Fill(ref buffer doc, str text) {
     return length;
 }
 
+private bool SameBytes(in buffer left, i32 leftLength, in buffer right, i32 rightLength) {
+    if (leftLength != rightLength || leftLength < 0) { return false; }
+    if (leftLength > Buffer.Length(in left) || leftLength > Buffer.Length(in right)) { return false; }
+    mut i32 i = 0;
+    while (i < leftLength) {
+        if (left[i] != right[i]) { return false; }
+        i += 1;
+    }
+    return true;
+}
+
+private bool AppendRepeated(ref buffer out, ref i32 pos, str piece, i32 count) {
+    mut i32 i = 0;
+    while (i < count) {
+        if (!MC.AppendText(ref out, ref pos, piece)) { return false; }
+        i += 1;
+    }
+    return true;
+}
+
+private i32 BuildNotesDoc(ref buffer doc, in buffer note, i32 noteLength) {
+    mut i32 pos = 0;
+    if (!MC.AppendText(ref doc, ref pos, "{\"notes\":\"")) { return -1; }
+    if (!MC.AppendBytes(ref doc, ref pos, in note, 0, noteLength)) { return -1; }
+    if (!MC.AppendText(ref doc, ref pos, "\"}")) { return -1; }
+    return pos;
+}
+
 private bool SpanStringPrefixedIntEquals(in buffer doc, MC.Span span, str prefix, i32 value) {
     mut buffer token = Buffer.New(64);
     mut i32 pos = 0;
@@ -2027,6 +2055,76 @@ private i32 TestReleaseOverflowRefresh() {
     return 0;
 }
 
+private i32 TestReleaseNoteTruncation() {
+    mut buffer token = Buffer.New(16384);
+    mut buffer decoded = Buffer.New(16384);
+    mut buffer doc = Buffer.New(1024);
+    mut buffer note = Buffer.New(1024);
+    mut buffer expected = Buffer.New(1024);
+
+    // Long ASCII without spaces keeps the retained prefix and appends ...
+    mut i32 notePos = 0;
+    if (!AppendRepeated(ref note, ref notePos, "0123456789", 30)) { return 1; }
+    if (BuildNotesDoc(ref doc, in note, notePos) <= 0) { return 2; }
+    mut i32 length = BuildNotesToken(ref token, in doc, MC.Span(9, notePos + 2), ref decoded);
+    mut i32 expectedPos = 0;
+    if (!MC.AppendText(ref expected, ref expectedPos, "\"")) { return 3; }
+    if (!AppendRepeated(ref expected, ref expectedPos, "0123456789", 26)) { return 4; }
+    if (!MC.AppendText(ref expected, ref expectedPos, "...\"")) { return 5; }
+    if (length <= 0 || !SameBytes(in token, length, in expected, expectedPos)) { return 6; }
+
+    // A multibyte code point split at the byte limit is dropped, not replaced.
+    notePos = 0;
+    if (!AppendRepeated(ref note, ref notePos, "界", 100)) { return 7; }
+    if (BuildNotesDoc(ref doc, in note, notePos) <= 0) { return 8; }
+    length = BuildNotesToken(ref token, in doc, MC.Span(9, notePos + 2), ref decoded);
+    expectedPos = 0;
+    if (!MC.AppendText(ref expected, ref expectedPos, "\"")) { return 9; }
+    if (!AppendRepeated(ref expected, ref expectedPos, "界", 86)) { return 10; }
+    if (!MC.AppendText(ref expected, ref expectedPos, "...\"")) { return 11; }
+    if (length <= 0 || !SameBytes(in token, length, in expected, expectedPos)) { return 12; }
+
+    // Space-separated text still trims the partial trailing word before ...
+    notePos = 0;
+    if (!AppendRepeated(ref note, ref notePos, "abc ", 100)) { return 13; }
+    if (BuildNotesDoc(ref doc, in note, notePos) <= 0) { return 14; }
+    length = BuildNotesToken(ref token, in doc, MC.Span(9, notePos + 2), ref decoded);
+    expectedPos = 0;
+    if (!MC.AppendText(ref expected, ref expectedPos, "\"abc")) { return 15; }
+    if (!AppendRepeated(ref expected, ref expectedPos, " abc", 64)) { return 16; }
+    if (!MC.AppendText(ref expected, ref expectedPos, "...\"")) { return 17; }
+    if (length <= 0 || !SameBytes(in token, length, in expected, expectedPos)) { return 18; }
+
+    // Short notes are unchanged.
+    notePos = 0;
+    if (!MC.AppendText(ref note, ref notePos, "Short release notes.")) { return 19; }
+    if (BuildNotesDoc(ref doc, in note, notePos) <= 0) { return 20; }
+    length = BuildNotesToken(ref token, in doc, MC.Span(9, notePos + 2), ref decoded);
+    expectedPos = 0;
+    if (!MC.AppendText(ref expected, ref expectedPos, "\"Short release notes.\"")) { return 21; }
+    if (length <= 0 || !SameBytes(in token, length, in expected, expectedPos)) { return 22; }
+
+    // A smaller decoded buffer still fits count + 3 safely.
+    mut buffer smallDecoded = Buffer.New(262);
+    notePos = 0;
+    if (!AppendRepeated(ref note, ref notePos, "0123456789", 26)) { return 23; }
+    if (!MC.AppendText(ref note, ref notePos, "X")) { return 24; }
+    if (BuildNotesDoc(ref doc, in note, notePos) <= 0) { return 25; }
+    length = BuildNotesToken(ref token, in doc, MC.Span(9, notePos + 2), ref smallDecoded);
+    expectedPos = 0;
+    if (!MC.AppendText(ref expected, ref expectedPos, "\"")) { return 26; }
+    if (!AppendRepeated(ref expected, ref expectedPos, "0123456789", 25)) { return 27; }
+    if (!MC.AppendText(ref expected, ref expectedPos, "01234567...\"")) { return 28; }
+    if (length <= 0 || !SameBytes(in token, length, in expected, expectedPos)) { return 29; }
+
+    // Whitespace-only notes still produce no note token.
+    notePos = 0;
+    if (!MC.AppendText(ref note, ref notePos, " \\t\\n\\r ")) { return 30; }
+    if (BuildNotesDoc(ref doc, in note, notePos) <= 0) { return 31; }
+    if (BuildNotesToken(ref token, in doc, MC.Span(9, notePos + 2), ref decoded) != -1) { return 32; }
+    return 0;
+}
+
 private i32 SetDefaultVisibilityCase(str snapshotText, str releasesText, bool hasCompiler, bool isDefault,
                                      bool expectVisible, bool expectDisabled) {
     mut MC.State s = MC.NewState();
@@ -2147,6 +2245,8 @@ public i32 Main() {
     if (rc != 0) { Console.WriteLine("host-probe: release overflow refresh failed"); return 680 + rc; }
     rc = TestSetDefaultVisibility();
     if (rc != 0) { Console.WriteLine("host-probe: set-default visibility failed"); return 760 + rc; }
+    rc = TestReleaseNoteTruncation();
+    if (rc != 0) { Console.WriteLine("host-probe: release note truncation failed"); return 780 + rc; }
     Console.WriteLine("manager-host-probe: ok");
     return 0;
 }

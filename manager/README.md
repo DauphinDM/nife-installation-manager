@@ -88,7 +88,10 @@ theme="dark" name="nife-installation-manager">`.
 Display/status ids updated by the host: `release-slot-0`..`release-slot-7`
 (containers; `selected` marks the current one), the `detail` text of each
 `release-N` (`Default`/`Installed`), `release-title`, `release-meta`,
-`release-notes` (Markdown flattened to a short paragraph), `releases-note`
+`release-notes` (Markdown flattened to a short paragraph; notes over 260
+bytes are truncated at the last space with `...`, or keep the retained prefix
+with `...` when it has no space, dropping any incomplete trailing UTF-8 code
+point; whitespace-only notes show the empty fallback), `releases-note`
 (hidden/overflow count when releases exceed 8; hidden and cleared otherwise),
 `root-path`, `banner`, `banner-text`, the display-only component group headings
 (`comp-group-tools`, `comp-group-std-1`..`comp-group-std-4`,
