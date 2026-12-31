@@ -273,8 +273,9 @@ State/gating rules:
   installed flags and the selection reflect the helper's final state.
 - A missing (HTTP 404) `lib/catalog.json` falls back to the legacy
   single-`libraries` catalog on both helpers for stable and nightly releases.
-  Nightly still requires a pinned commit SHA, and malformed catalog JSON remains
-  an error.
+  Nightly still requires a pinned commit SHA, and malformed or empty catalog
+  JSON remains an error (an HTTP 200 `[]` catalog is rejected, not treated as
+  legacy).
 - Each component's catalog `group` is parsed and stored; missing or empty groups
   fall back to `Toolchain` (compiler), `Libraries` (libraries), or `Extras`
   (other standard components). Standard rows keep their catalog group headings;

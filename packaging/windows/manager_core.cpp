@@ -1868,6 +1868,10 @@ bool parse_catalog_json(const std::string& body, const Release& release, Catalog
         }
         raw_libraries.push_back(std::move(library));
     }
+    if (raw_libraries.empty()) {
+        err = L"Invalid library catalog";
+        return false;
+    }
 
     std::vector<Component> library_components;
     library_components.reserve(raw_libraries.size());

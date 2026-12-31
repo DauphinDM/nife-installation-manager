@@ -38,12 +38,13 @@ def fixtures(site, base):
     releases = []
     commit = "0123456789abcdef" * 2 + "01234567"
     for version, case in (("1.0.0", "stable"), ("1.0.1", "nightly"),
-                          ("1.0.2", "checksum"), ("1.0.3", "traversal"), ("1.0.4", "crc")):
+                          ("1.0.2", "checksum"), ("1.0.3", "traversal"), ("1.0.4", "crc"),
+                          ("1.0.5", "empty-catalog")):
         nightly = case == "nightly"
         tag = "nightly" if nightly else "v" + version
         lib = site / "DauphinDM/nife" / (commit if nightly else tag) / "lib"
         lib.mkdir(parents=True)
-        (lib / "catalog.json").write_text(json.dumps(catalog))
+        (lib / "catalog.json").write_text(json.dumps([] if case == "empty-catalog" else catalog))
         archive = site / f"nife-{version}-windows-x64.zip"
         with zipfile.ZipFile(archive, "w") as z:
             z.writestr("bin/nifec.exe", "compiler-" + case)
@@ -922,6 +923,10 @@ def lifecycle(cli, drive, cli_root=ROOT):
         cli("--install", cli_root, version, "compiler", expected=1)
         assert not (root / version / ".installed/compiler").exists()
         assert not (root / version / "bin/nifec.exe").exists()
+    cli("--install", cli_root, "1.0.5", "compiler", expected=1,
+        stderr_contains="Invalid library catalog")
+    assert not (root / "1.0.5").exists()
+    assert_no_staging(root)
     assert not list(drive.rglob("escaped.txt"))
     cli("--uninstall", cli_root, "nightly")
     assert not (root / "nightly").exists()
@@ -1165,6 +1170,11 @@ def worker_checks(run, manager, drive):
         assert state["defaultVersion"] == version and state["installed"][0]["isDefault"] is True
     for path in (version, ".default", "bin/nifec.exe"):
         assert not (drive / "Worker Test" / path).exists()
+    reply = run(probe, root, json.dumps({"id": 1, "command": "catalog", "version": "1.0.5"}))
+    failed = json.loads(reply)
+    assert failed["id"] == 1 and failed["ok"] is False, failed
+    assert "Invalid library catalog" in failed["error"], failed
+    assert "data" not in failed and "components" not in failed, failed
 
 
 def setup_checks(run, setup, manager, drive, machine):
