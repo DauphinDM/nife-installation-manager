@@ -608,18 +608,14 @@ private i32 BuildNotesToken(ref buffer token, in buffer doc, MC.Span raw, ref bu
             bool openBoundary = i == 0 || (decoded[i - 1] != 95 && !IsNoteAlphaNum(decoded[i - 1]));
             if (openBoundary) {
                 mut i32 width = 1;
-                if (i + 1 < length && decoded[i + 1] == 95) { width = 2; }
-                mut i32 runEnd = i + width;
-                while (runEnd < length && decoded[runEnd] == 95) { runEnd += 1; }
-                if (runEnd == i + width) {
-                    i32 close = FindUnderscoreClose(in decoded, i, width, length);
-                    if (close >= 0) {
-                        emphasisClose = close;
-                        emphasisWidth = width;
-                        lineStart = false;
-                        i += width;
-                        continue;
-                    }
+                while (i + width < length && decoded[i + width] == 95) { width += 1; }
+                i32 close = FindUnderscoreClose(in decoded, i, width, length);
+                if (close >= 0) {
+                    emphasisClose = close;
+                    emphasisWidth = width;
+                    lineStart = false;
+                    i += width;
+                    continue;
                 }
             }
         }

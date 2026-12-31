@@ -91,7 +91,7 @@ Display/status ids updated by the host: `release-slot-0`..`release-slot-7`
 `release-notes` (Markdown flattened to a short paragraph: only real Markdown
 markers are stripped — leading heading `#+` at line start, leading `>`
 blockquotes, line-start `-`/`*`/`+` bullets followed by whitespace, and paired
-`**`/`*`/`__`/`_`/backtick delimiters — while inline punctuation such as `C#`,
+`**`/`*` or matching `_` runs (`_`/`__`/`___`/…) /backtick delimiters — while inline punctuation such as `C#`,
 `2*3`, `a > b`, and unmatched markers is preserved, underscore pairs count
 only when the opening `_` is not preceded by an ASCII letter/digit and the
 closing `_` is not followed by one (so `snake_case_name`, `foo_bar_baz`,

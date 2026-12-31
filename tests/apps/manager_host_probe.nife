@@ -2413,6 +2413,10 @@ private i32 TestReleaseNoteMarkdown() {
     if (rc != 0) { return 160 + rc; }
     rc = ReleaseNoteExact("*italic* and **bold**", "italic and bold");
     if (rc != 0) { return 170 + rc; }
+    rc = ReleaseNoteExact("___triple___ and ____four____", "triple and four");
+    if (rc != 0) { return 180 + rc; }
+    rc = ReleaseNoteExact("a___b___c", "a___b___c");
+    if (rc != 0) { return 190 + rc; }
     return 0;
 }
 

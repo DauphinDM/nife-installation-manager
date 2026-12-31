@@ -53,6 +53,7 @@ markers into one bounded plain-text paragraph.
   /home/snobbledev/src/nife-installation-manager/build`
 - Host probe asserts exact outputs for literal punctuation, `-5 degrees`,
   flattened multiline Markdown, inline code punctuation, unmatched emphasis
-  and backtick, `_italic_`/`__bold__`/mixed underscore emphasis, preserved
+  and backtick, `_italic_`/`__bold__`/`___triple___`/`____four____`/mixed
+  underscore emphasis, preserved
   `snake_case_name`/`foo_bar_baz`/`C:\path\foo_bar.txt`/URL/`a _ b`/code-span
   underscores, plus existing truncation cases.
