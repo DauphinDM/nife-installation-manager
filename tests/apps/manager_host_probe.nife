@@ -2409,6 +2409,10 @@ private i32 TestReleaseNoteMarkdown() {
     if (rc != 0) { return 140 + rc; }
     rc = ReleaseNoteExact("`_code_var_`", "_code_var_");
     if (rc != 0) { return 150 + rc; }
+    rc = ReleaseNoteExact("2*3 and 4*5", "2*3 and 4*5");
+    if (rc != 0) { return 160 + rc; }
+    rc = ReleaseNoteExact("*italic* and **bold**", "italic and bold");
+    if (rc != 0) { return 170 + rc; }
     return 0;
 }
 
