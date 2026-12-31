@@ -2427,6 +2427,24 @@ private i32 TestReleaseNoteMarkdown() {
     if (rc != 0) { return 230 + rc; }
     rc = ReleaseNoteExact("***a", "***a");
     if (rc != 0) { return 240 + rc; }
+    rc = ReleaseNoteExact("``a`b``", "a`b");
+    if (rc != 0) { return 250 + rc; }
+    rc = ReleaseNoteExact("``a``", "a");
+    if (rc != 0) { return 260 + rc; }
+    rc = ReleaseNoteExact("``a`", "``a`");
+    if (rc != 0) { return 270 + rc; }
+    rc = ReleaseNoteExact("``a#b*c > d``", "a#b*c > d");
+    if (rc != 0) { return 280 + rc; }
+    rc = ReleaseNoteExact("*call `*` here*", "call * here");
+    if (rc != 0) { return 290 + rc; }
+    rc = ReleaseNoteExact("_call `_` here_", "call _ here");
+    if (rc != 0) { return 300 + rc; }
+    rc = ReleaseNoteExact("**call `**` here**", "call ** here");
+    if (rc != 0) { return 310 + rc; }
+    rc = ReleaseNoteExact("*call ``a`b`` here*", "call a`b here");
+    if (rc != 0) { return 320 + rc; }
+    rc = ReleaseNoteExact("``a```b``", "a```b");
+    if (rc != 0) { return 330 + rc; }
     return 0;
 }
 

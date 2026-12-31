@@ -406,13 +406,32 @@ private bool IsNoteSpace(i32 byte) => byte <= 32 || byte == 127;
 
 private bool IsListBullet(i32 byte) => byte == 45 || byte == 42 || byte == 43;
 
-private i32 FindNextNoteByte(in buffer data, i32 start, i32 length, i32 value) {
+private i32 FindNoteBacktickRunEnd(in buffer data, i32 start, i32 length) {
+    mut i32 end = start;
+    while (end < length && data[end] == 96) { end += 1; }
+    return end;
+}
+
+private i32 FindNoteBacktickClose(in buffer data, i32 start, i32 width, i32 length) {
     mut i32 i = start;
     while (i < length) {
-        if (data[i] == value) { return i; }
-        i += 1;
+        if (data[i] != 96) {
+            i += 1;
+            continue;
+        }
+        i32 runEnd = FindNoteBacktickRunEnd(in data, i, length);
+        if (runEnd - i == width) { return i; }
+        i = runEnd;
     }
     return -1;
+}
+
+private i32 SkipNoteCodeSpan(in buffer data, i32 start, i32 length) {
+    i32 openerEnd = FindNoteBacktickRunEnd(in data, start, length);
+    i32 width = openerEnd - start;
+    i32 close = FindNoteBacktickClose(in data, openerEnd, width, length);
+    if (close < 0) { return openerEnd; }
+    return close + width;
 }
 
 private i32 FindEmphasisClose(in buffer data, i32 start, i32 width, i32 length) {
@@ -421,6 +440,10 @@ private i32 FindEmphasisClose(in buffer data, i32 start, i32 width, i32 length) 
     if (IsNoteSpace(data[contentStart])) { return -1; }
     mut i32 i = contentStart;
     while (i < length) {
+        if (data[i] == 96) {
+            i = SkipNoteCodeSpan(in data, i, length);
+            continue;
+        }
         if (data[i] != 42) {
             i += 1;
             continue;
@@ -450,6 +473,10 @@ private i32 FindUnderscoreClose(in buffer data, i32 start, i32 width, i32 length
     if (IsNoteSpace(data[contentStart])) { return -1; }
     mut i32 i = contentStart;
     while (i < length) {
+        if (data[i] == 96) {
+            i = SkipNoteCodeSpan(in data, i, length);
+            continue;
+        }
         if (data[i] != 95) {
             i += 1;
             continue;
@@ -518,6 +545,7 @@ private i32 BuildNotesToken(ref buffer token, in buffer doc, MC.Span raw, ref bu
     mut bool heading = false;
     mut bool space = false;
     mut bool inCode = false;
+    mut i32 codeWidth = 0;
     mut i32 emphasisClose = -1;
     mut i32 emphasisWidth = 0;
     while (i < length && count < limit) {
@@ -532,8 +560,27 @@ private i32 BuildNotesToken(ref buffer token, in buffer doc, MC.Span raw, ref bu
         i32 byte = decoded[i];
         if (inCode) {
             if (byte == 96) {
-                inCode = false;
-                i += 1;
+                i32 runEnd = FindNoteBacktickRunEnd(in decoded, i, length);
+                if (runEnd - i == codeWidth) {
+                    inCode = false;
+                    codeWidth = 0;
+                    i = runEnd;
+                    continue;
+                }
+                if (space && count > 0) {
+                    decoded[count] = 32;
+                    count += 1;
+                }
+                space = false;
+                decoded[count] = byte;
+                count += 1;
+                mut i32 runByte = i + 1;
+                while (runByte < runEnd && count < limit) {
+                    decoded[count] = byte;
+                    count += 1;
+                    runByte += 1;
+                }
+                i = runByte;
                 continue;
             }
             if (IsNoteSpace(byte)) {
@@ -581,12 +628,31 @@ private i32 BuildNotesToken(ref buffer token, in buffer doc, MC.Span raw, ref bu
             continue;
         }
         if (byte == 96) {
-            if (FindNextNoteByte(in decoded, i + 1, length, 96) >= 0) {
+            i32 runEnd = FindNoteBacktickRunEnd(in decoded, i, length);
+            i32 width = runEnd - i;
+            if (FindNoteBacktickClose(in decoded, runEnd, width, length) >= 0) {
                 inCode = true;
+                codeWidth = width;
                 lineStart = false;
-                i += 1;
+                i = runEnd;
                 continue;
             }
+            if (space && count > 0) {
+                decoded[count] = 32;
+                count += 1;
+            }
+            space = false;
+            lineStart = false;
+            decoded[count] = byte;
+            count += 1;
+            mut i32 runByte = i + 1;
+            while (runByte < runEnd && count < limit) {
+                decoded[count] = byte;
+                count += 1;
+                runByte += 1;
+            }
+            i = runByte;
+            continue;
         }
         if (byte == 42 && emphasisClose < 0) {
             bool openBoundary = i == 0 || (decoded[i - 1] != 42 && !IsNoteAlphaNum(decoded[i - 1]));
