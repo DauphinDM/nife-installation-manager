@@ -2358,6 +2358,42 @@ private i32 TestReleaseNoteTruncation() {
     return 0;
 }
 
+private i32 ReleaseNoteExact(str input, str want) {
+    mut buffer token = Buffer.New(1024);
+    mut buffer decoded = Buffer.New(1024);
+    mut buffer doc = Buffer.New(1024);
+    mut buffer note = Buffer.New(1024);
+    mut buffer expected = Buffer.New(1024);
+    mut i32 notePos = 0;
+    if (!MC.AppendText(ref note, ref notePos, input)) { return 1; }
+    if (BuildNotesDoc(ref doc, in note, notePos) <= 0) { return 2; }
+    i32 length = BuildNotesToken(ref token, in doc, MC.Span(9, notePos + 2), ref decoded);
+    mut i32 expectedPos = 0;
+    if (!MC.AppendText(ref expected, ref expectedPos, "\"")) { return 3; }
+    if (!MC.AppendText(ref expected, ref expectedPos, want)) { return 4; }
+    if (!MC.AppendText(ref expected, ref expectedPos, "\"")) { return 5; }
+    if (length <= 0 || !SameBytes(in token, length, in expected, expectedPos)) { return 6; }
+    return 0;
+}
+
+private i32 TestReleaseNoteMarkdown() {
+    mut i32 rc = ReleaseNoteExact("Fixes C# and 2*3 comparisons > 1",
+                              "Fixes C# and 2*3 comparisons > 1");
+    if (rc != 0) { return 10 + rc; }
+    rc = ReleaseNoteExact("-5 degrees", "-5 degrees");
+    if (rc != 0) { return 20 + rc; }
+    rc = ReleaseNoteExact("## Heading\\n> quote\\n- item\\n* bullet\\n**bold** and `code`",
+                          "Heading: quote item bullet bold and code");
+    if (rc != 0) { return 30 + rc; }
+    rc = ReleaseNoteExact("`a#b*c > d`", "a#b*c > d");
+    if (rc != 0) { return 40 + rc; }
+    rc = ReleaseNoteExact("a * b", "a * b");
+    if (rc != 0) { return 50 + rc; }
+    rc = ReleaseNoteExact("a ` b", "a ` b");
+    if (rc != 0) { return 60 + rc; }
+    return 0;
+}
+
 private i32 SetDefaultVisibilityCase(str snapshotText, str releasesText, bool hasCompiler, bool isDefault,
                                      bool expectVisible, bool expectDisabled) {
     mut MC.State s = MC.NewState();
@@ -2486,6 +2522,8 @@ public i32 Main() {
     if (rc != 0) { Console.WriteLine("host-probe: set-default visibility failed"); return 760 + rc; }
     rc = TestReleaseNoteTruncation();
     if (rc != 0) { Console.WriteLine("host-probe: release note truncation failed"); return 780 + rc; }
+    rc = TestReleaseNoteMarkdown();
+    if (rc != 0) { Console.WriteLine("host-probe: release note markdown failed"); return 790 + rc; }
     Console.WriteLine("manager-host-probe: ok");
     return 0;
 }

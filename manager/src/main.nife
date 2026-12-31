@@ -402,7 +402,39 @@ private void SetStatusParts(u64 host, str prefix, in buffer doc, MC.Span raw, st
     }
 }
 
-private bool IsMarkdownMark(i32 byte) => byte == 35 || byte == 42 || byte == 62 || byte == 96;
+private bool IsNoteSpace(i32 byte) => byte <= 32 || byte == 127;
+
+private bool IsListBullet(i32 byte) => byte == 45 || byte == 42 || byte == 43;
+
+private i32 FindNextNoteByte(in buffer data, i32 start, i32 length, i32 value) {
+    mut i32 i = start;
+    while (i < length) {
+        if (data[i] == value) { return i; }
+        i += 1;
+    }
+    return -1;
+}
+
+private i32 FindEmphasisClose(in buffer data, i32 start, i32 width, i32 length) {
+    i32 contentStart = start + width;
+    if (contentStart >= length) { return -1; }
+    if (IsNoteSpace(data[contentStart])) { return -1; }
+    mut i32 i = contentStart;
+    while (i + width <= length) {
+        if (data[i] == 42) {
+            if (width == 1) {
+                if (i > contentStart && data[i - 1] != 42 &&
+                    (i + 1 >= length || data[i + 1] != 42) && !IsNoteSpace(data[i - 1])) {
+                    return i;
+                }
+            } else if (i + 1 < length && data[i + 1] == 42 && i > contentStart && !IsNoteSpace(data[i - 1])) {
+                return i;
+            }
+        }
+        i += 1;
+    }
+    return -1;
+}
 
 private void TrimIncompleteUtf8(in buffer decoded, ref i32 count) {
     if (count <= 0) { return; }
@@ -455,9 +487,40 @@ private i32 BuildNotesToken(ref buffer token, in buffer doc, MC.Span raw, ref bu
     mut bool lineStart = true;
     mut bool heading = false;
     mut bool space = false;
+    mut bool inCode = false;
+    mut i32 emphasisClose = -1;
+    mut i32 emphasisWidth = 0;
     while (i < length && count < limit) {
+        if (!inCode && emphasisClose >= 0) {
+            if (i == emphasisClose) {
+                i += emphasisWidth;
+                emphasisClose = -1;
+                continue;
+            }
+            if (i > emphasisClose) { emphasisClose = -1; }
+        }
         i32 byte = decoded[i];
-        i += 1;
+        if (inCode) {
+            if (byte == 96) {
+                inCode = false;
+                i += 1;
+                continue;
+            }
+            if (IsNoteSpace(byte)) {
+                space = true;
+                i += 1;
+                continue;
+            }
+            if (space && count > 0) {
+                decoded[count] = 32;
+                count += 1;
+            }
+            space = false;
+            decoded[count] = byte;
+            count += 1;
+            i += 1;
+            continue;
+        }
         if (byte == 10 || byte == 13) {
             if (heading && count > 0) {
                 decoded[count] = 58;
@@ -466,11 +529,47 @@ private i32 BuildNotesToken(ref buffer token, in buffer doc, MC.Span raw, ref bu
             heading = false;
             lineStart = true;
             space = true;
+            i += 1;
             continue;
         }
-        if (byte <= 32 || byte == 127) { space = true; continue; }
-        if (lineStart && byte == 35) { heading = true; }
-        if (IsMarkdownMark(byte) || (lineStart && byte == 45)) { continue; }
+        if (IsNoteSpace(byte)) {
+            space = true;
+            i += 1;
+            continue;
+        }
+        if (lineStart && byte == 35) {
+            heading = true;
+            i += 1;
+            continue;
+        }
+        if (lineStart && byte == 62) {
+            i += 1;
+            continue;
+        }
+        if (lineStart && IsListBullet(byte) && i + 1 < length && IsNoteSpace(decoded[i + 1])) {
+            i += 1;
+            continue;
+        }
+        if (byte == 96) {
+            if (FindNextNoteByte(in decoded, i + 1, length, 96) >= 0) {
+                inCode = true;
+                lineStart = false;
+                i += 1;
+                continue;
+            }
+        }
+        if (byte == 42 && emphasisClose < 0) {
+            mut i32 width = 1;
+            if (i + 1 < length && decoded[i + 1] == 42) { width = 2; }
+            i32 close = FindEmphasisClose(in decoded, i, width, length);
+            if (close >= 0) {
+                emphasisClose = close;
+                emphasisWidth = width;
+                lineStart = false;
+                i += width;
+                continue;
+            }
+        }
         lineStart = false;
         if (space && count > 0) {
             decoded[count] = 32;
@@ -479,6 +578,7 @@ private i32 BuildNotesToken(ref buffer token, in buffer doc, MC.Span raw, ref bu
         space = false;
         decoded[count] = byte;
         count += 1;
+        i += 1;
     }
     if (count <= 0) { return -1; }
     if (i < length) {

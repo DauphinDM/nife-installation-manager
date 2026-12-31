@@ -88,7 +88,12 @@ theme="dark" name="nife-installation-manager">`.
 Display/status ids updated by the host: `release-slot-0`..`release-slot-7`
 (containers; `selected` marks the current one), the `detail` text of each
 `release-N` (`Default`/`Installed`), `release-title`, `release-meta`,
-`release-notes` (Markdown flattened to a short paragraph; notes over 260
+`release-notes` (Markdown flattened to a short paragraph: only real Markdown
+markers are stripped — leading heading `#+` at line start, leading `>`
+blockquotes, line-start `-`/`*`/`+` bullets followed by whitespace, and paired
+`**`/`*`/backtick delimiters — while inline punctuation such as `C#`, `2*3`,
+`a > b`, and unmatched markers is preserved, and paired backtick code keeps
+its content including `#`/`*`; notes over 260
 bytes are truncated at the last space with `...`, or keep the retained prefix
 with `...` when it has no space, dropping any incomplete trailing UTF-8 code
 point; whitespace-only notes show the empty fallback), `releases-note`
