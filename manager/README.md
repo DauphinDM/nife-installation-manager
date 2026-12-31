@@ -134,13 +134,19 @@ State/gating rules:
 - A failed or malformed snapshot/refresh response keeps its error banner and
   error status pinned across refresh progress events, the paired response, and
   catalog recovery; the catalog reload only restores component gating, while a
-  later successful refresh or release selection clears the error. Selecting a
-  different release card clears a pinned error lock and hides its stale error
-  banner immediately while the catalog request for the new release loads, so
-  the status shows `Loading components...` without the old error; a failed
-  catalog response for the new release shows its own error banner, and invalid
-  or unavailable card clicks leave the pinned error unchanged. Clicking the
-  already-selected release card clears a pinned error lock and banner and
+  later successful refresh or release selection clears the error. While no
+  snapshot has loaded (`SnapshotLoaded` false, for example after an initial
+  snapshot failure), selecting the same or a different release card keeps the
+  pinned error banner and status locked instead of reporting `Ready`, still
+  disarms and re-renders uninstall, and still retries a failed or missing
+  catalog; Refresh remains the recovery path and a successful snapshot/release
+  pair clears the lock and hides the banner. Once a snapshot is loaded,
+  selecting a different release card clears a pinned error lock and hides its
+  stale error banner immediately while the catalog request for the new release
+  loads, so the status shows `Loading components...` without the old error; a
+  failed catalog response for the new release shows its own error banner, and
+  invalid or unavailable card clicks leave the pinned error unchanged. Clicking
+  the already-selected release card clears a pinned error lock and banner and
   restores `Ready` when the catalog is healthy without sending a helper request;
   when the catalog failed or is missing for the selected release, it retries
   the catalog request for that release and keeps uninstall disarmed and
@@ -347,7 +353,8 @@ filter input), a host-command parser probe (batched `ids`, progress
 `value`, update/checked/disabled fields), and a host-message behavior probe
 using fake Neat/helper libraries and fixture helper responses (refresh
 selection restoration, stale/wrong-version catalog rejection, missing
-description detail clearing, invalid and oversized response recovery), builds
+description detail clearing, invalid and oversized response recovery,
+missing-snapshot selection lock), builds
 the Linux app, verifies staged
 helpers and that no `libnifeweb.so` is linked or staged, compiles/runs
 `tests/apps/manager_core.nife` on Linux and under Wine, checks Windows

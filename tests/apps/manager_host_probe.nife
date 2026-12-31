@@ -1848,6 +1848,239 @@ private i32 TestDifferentCardClearsPinnedError() {
     return 0;
 }
 
+private i32 BuildProbeSnapshotReply(ref buffer out, i32 id) {
+    mut i32 pos = 0;
+    if (!MC.AppendText(ref out, ref pos, "{\"id\":")) { return -1; }
+    if (!MC.AppendInt(ref out, ref pos, id)) { return -1; }
+    if (!MC.AppendText(ref out, ref pos, ",\"ok\":true,\"data\":{\"root\":\"/home/test/.local/share/nife\",\"defaultVersion\":\"0.8.1\",\"installed\":[{\"id\":\"0.8.1\",\"baseVersion\":\"0.8.1\",\"channel\":\"stable\",\"components\":[\"compiler\"],\"isDefault\":true,\"meta\":{}}]}}")) { return -1; }
+    return pos;
+}
+
+private i32 BuildProbeReleasesReply(ref buffer out, i32 id) {
+    mut i32 pos = 0;
+    if (!MC.AppendText(ref out, ref pos, "{\"id\":")) { return -1; }
+    if (!MC.AppendInt(ref out, ref pos, id)) { return -1; }
+    if (!MC.AppendText(ref out, ref pos, ",\"ok\":true,\"data\":{\"releases\":[{\"id\":\"nightly\",\"channel\":\"nightly\",\"title\":\"Nightly\",\"notes\":\"Nightly build\"},{\"id\":\"0.8.1\",\"channel\":\"stable\",\"title\":\"Nife 0.8.1\",\"notes\":\"\"}]}}")) { return -1; }
+    return pos;
+}
+
+private i32 MissingSnapshotStartup(ref MC.State s, str snapshotResponse, ref buffer releasesDoc,
+                                   ref buffer snapshotDoc, ref buffer catalogDoc,
+                                   ref buffer requestBuf, ref buffer cmd, ref buffer token,
+                                   ref buffer decoded) {
+    s.HelperReady = true;
+    if (MC.BeginPending(ref s, MC.PendingSnapshot, s.SelectedSlot, MC.ModeInstall) != 1) { return 1; }
+    if (MC.BeginPending(ref s, MC.PendingRefresh, s.SelectedSlot, 0) != 2) { return 2; }
+    ResetProbes();
+    mut buffer snapshotMsg = Str.ToBuffer(snapshotResponse);
+    HandleHelperMessage(1, 1, ref s, in snapshotMsg, Buffer.Length(in snapshotMsg),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.SnapshotLoaded || s.SnapshotLen != 0 || s.RootValid || s.DefaultPresent) { return 3; }
+    if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 4; }
+    if (!NeatLastStatusHas("Could not read installed versions") || !NeatLastBannerVisible()) { return 5; }
+    if (!MC.HasPendingKind(s, MC.PendingRefresh) || MC.HasPendingKind(s, MC.PendingSnapshot)) { return 6; }
+    mut buffer refreshMsg = Str.ToBuffer("{\"id\":2,\"ok\":true,\"data\":{\"releases\":[{\"id\":\"nightly\",\"channel\":\"nightly\",\"title\":\"Nightly\",\"notes\":\"Nightly build\"},{\"id\":\"0.8.1\",\"channel\":\"stable\",\"title\":\"Nife 0.8.1\",\"notes\":\"\"}]}}");
+    HandleHelperMessage(1, 1, ref s, in refreshMsg, Buffer.Length(in refreshMsg),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.SnapshotLoaded || s.SelectedSlot != 1 || s.Releases[1].Installed || s.Releases[1].IsDefault ||
+        s.Releases[1].HasCompiler || s.DefaultPresent || s.RootValid || s.SnapshotLen != 0) { return 7; }
+    if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 8; }
+    if (s.CatalogState != MC.CatalogLoading || s.CatalogSlot != 1 ||
+        !MC.HasPendingKind(s, MC.PendingCatalog)) { return 9; }
+    if (NifeCount() != 1 || !NifeLastHas("\"command\":\"catalog\"") || !NifeLastHas("\"version\":\"0.8.1\"")) { return 10; }
+    mut buffer catalogMsg = Str.ToBuffer("{\"id\":3,\"ok\":true,\"data\":{\"version\":\"0.8.1\",\"legacy\":false,\"components\":[{\"id\":\"compiler\",\"name\":\"Compiler\",\"description\":\"Nife compiler\",\"group\":\"Toolchain\",\"requires\":[],\"installed\":false}]}}");
+    HandleHelperMessage(1, 1, ref s, in catalogMsg, Buffer.Length(in catalogMsg),
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.SnapshotLoaded || s.CatalogState != MC.CatalogReady || s.CatalogSlot != 1 || MC.HasPending(s)) { return 11; }
+    if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 12; }
+    if (!NeatLastStatusHas("Could not read installed versions") || NeatLastStatusHas("Ready")) { return 13; }
+    if (!NeatLastBannerVisible() || NeatHas("\"id\":\"banner\",\"visible\":false")) { return 14; }
+    return 0;
+}
+
+private i32 RecoverMissingSnapshotWithRefresh(ref MC.State s, i32 expectedSlot, str expectedVersion,
+                                             ref buffer releasesDoc, ref buffer snapshotDoc,
+                                             ref buffer catalogDoc, ref buffer requestBuf,
+                                             ref buffer cmd, ref buffer token, ref buffer decoded) {
+    if (!MC.CanRefresh(s)) { return 1; }
+    ResetProbes();
+    SendUiMessage(ref s, "{\"neat\":\"event\",\"event\":\"click\",\"id\":\"refresh-releases\",\"action\":\"refresh-releases\",\"name\":\"\",\"value\":\"\"}",
+                  ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    if (!MC.HasPendingKind(s, MC.PendingSnapshot) || !MC.HasPendingKind(s, MC.PendingRefresh)) { return 2; }
+    if (NifeCount() != 2) { return 3; }
+    i32 snapshotId = PendingIdOfKind(s, MC.PendingSnapshot);
+    i32 refreshId = PendingIdOfKind(s, MC.PendingRefresh);
+    if (snapshotId <= 0 || refreshId <= 0) { return 4; }
+    ResetProbes();
+    mut buffer snapshotMsg = Buffer.New(2048);
+    i32 snapshotLength = BuildProbeSnapshotReply(ref snapshotMsg, snapshotId);
+    if (snapshotLength <= 0) { return 5; }
+    HandleHelperMessage(1, 1, ref s, in snapshotMsg, snapshotLength,
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (!s.SnapshotLoaded || !s.RootValid || s.SnapshotLen <= 0 ||
+        !MC.SpanStringEquals(in snapshotDoc, s.Root, "/home/test/.local/share/nife")) { return 6; }
+    if (s.StatusLocked || s.StatusError || s.BannerShown) { return 7; }
+    if (NeatLastStatusHas("Ready") || !NeatHas("\"id\":\"banner\",\"visible\":false")) { return 8; }
+    mut buffer refreshMsg = Buffer.New(2048);
+    i32 refreshLength = BuildProbeReleasesReply(ref refreshMsg, refreshId);
+    if (refreshLength <= 0) { return 9; }
+    HandleHelperMessage(1, 1, ref s, in refreshMsg, refreshLength,
+                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.SelectedSlot != expectedSlot ||
+        !MC.SpanStringEquals(in releasesDoc, s.Releases[expectedSlot].Id, expectedVersion)) { return 10; }
+    if (!s.Releases[1].Valid || !s.Releases[1].Installed || !s.Releases[1].IsDefault ||
+        !s.Releases[1].HasCompiler) { return 11; }
+    if (s.CatalogState != MC.CatalogLoading || s.CatalogSlot != expectedSlot ||
+        !MC.HasPendingKind(s, MC.PendingCatalog)) { return 12; }
+    if (NifeCount() != 1 || !NifeLastHas("\"command\":\"catalog\"") ||
+        !NifeLastHas(expectedVersion)) { return 13; }
+    if (NeatLastStatusHas("Ready")) { return 14; }
+    CompletePendingCatalog(ref s, expectedVersion, ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                           ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.CatalogState != MC.CatalogReady || s.CatalogSlot != expectedSlot || MC.HasPending(s)) { return 15; }
+    if (s.StatusLocked || s.StatusError || s.BannerShown) { return 16; }
+    if (!NeatLastStatusHas("Ready")) { return 17; }
+    if (NeatLastBannerVisible() || !NeatHas("\"id\":\"banner\",\"visible\":false")) { return 18; }
+    return 0;
+}
+
+private i32 TestMissingSnapshotSameCardSelection() {
+    mut MC.State s = MC.NewState();
+    mut buffer releasesDoc = Buffer.New(65536);
+    mut buffer snapshotDoc = Buffer.New(65536);
+    mut buffer catalogDoc = Buffer.New(65536);
+    mut buffer requestBuf = Buffer.New(8192);
+    mut buffer cmd = Buffer.New(16384);
+    mut buffer token = Buffer.New(16384);
+    mut buffer decoded = Buffer.New(16384);
+    if (Fill(ref snapshotDoc, "stale") != 5) { return 1; }
+    mut i32 rc = MissingSnapshotStartup(ref s, "{\"id\":1,\"ok\":true,\"data\":{}}",
+                                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (rc != 0) { return 10 + rc; }
+    mut buffer sentinel = Str.ToBuffer("stale");
+    if (!SameBytes(in snapshotDoc, 5, in sentinel, 5)) { return 20; }
+    s.UninstallArmed = true;
+    s.UninstallTicks = 160;
+    ResetProbes();
+    SendUiMessage(ref s, "{\"neat\":\"event\",\"event\":\"click\",\"id\":\"release-1\",\"action\":\"select-release\",\"name\":\"\",\"value\":\"\"}",
+                  ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.SelectedSlot != 1 || s.UninstallArmed || s.UninstallTicks != 0) { return 21; }
+    if (!UninstallLabelReset() || !UninstallArmedRemoved()) { return 22; }
+    if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 23; }
+    if (NeatHas("\"id\":\"banner\",\"visible\":false") || NeatHas("\"id\":\"status-text\"")) { return 24; }
+    if (NeatLastStatusHas("Ready")) { return 25; }
+    if (s.SnapshotLoaded || s.RootValid || s.SnapshotLen != 0 || s.DefaultPresent) { return 26; }
+    if (!SameBytes(in snapshotDoc, 5, in sentinel, 5)) { return 27; }
+    if (s.CatalogState != MC.CatalogReady || s.CatalogSlot != 1 || MC.HasPending(s) || NifeCount() != 0) { return 28; }
+    if (!NeatLastCommandHas("\"neat\":\"value\",\"id\":\"open-folder\"", "\"disabled\":true")) { return 29; }
+    if (!NeatLastCommandHas("\"neat\":\"value\",\"id\":\"refresh-releases\"", "\"disabled\":false")) { return 30; }
+    rc = RecoverMissingSnapshotWithRefresh(ref s, 1, "0.8.1",
+                                           ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                                           ref requestBuf, ref cmd, ref token, ref decoded);
+    if (rc != 0) { return 40 + rc; }
+    return 0;
+}
+
+private i32 TestMissingSnapshotSameCardCatalogRetry() {
+    mut MC.State s = MC.NewState();
+    mut buffer releasesDoc = Buffer.New(65536);
+    mut buffer snapshotDoc = Buffer.New(65536);
+    mut buffer catalogDoc = Buffer.New(65536);
+    mut buffer requestBuf = Buffer.New(8192);
+    mut buffer cmd = Buffer.New(16384);
+    mut buffer token = Buffer.New(16384);
+    mut buffer decoded = Buffer.New(16384);
+    i32 rc = MissingSnapshotStartup(ref s, "{\"id\":1,\"ok\":false,\"error\":\"snapshot failed\"}",
+                                    ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                                    ref requestBuf, ref cmd, ref token, ref decoded);
+    if (rc != 0) { return 10 + rc; }
+    if (!NeatLastBannerTextHas("Couldn't read installed versions: snapshot failed")) { return 20; }
+    MC.ResetCatalog(ref s);
+    if (s.CatalogState != MC.CatalogNone || s.CatalogSlot != -1 || s.SnapshotLoaded) { return 21; }
+    s.UninstallArmed = true;
+    s.UninstallTicks = 160;
+    ResetProbes();
+    SendUiMessage(ref s, "{\"neat\":\"event\",\"event\":\"click\",\"id\":\"release-1\",\"action\":\"select-release\",\"name\":\"\",\"value\":\"\"}",
+                  ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.SelectedSlot != 1 || s.UninstallArmed || s.UninstallTicks != 0) { return 22; }
+    if (!UninstallLabelReset() || !UninstallArmedRemoved()) { return 23; }
+    if (s.CatalogState != MC.CatalogLoading || s.CatalogSlot != 1 ||
+        !MC.HasPendingKind(s, MC.PendingCatalog)) { return 24; }
+    if (NifeCount() != 1 || !NifeHas("\"command\":\"catalog\"") || !NifeHas("\"version\":\"0.8.1\"")) { return 25; }
+    if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 26; }
+    if (NeatHas("\"id\":\"banner\",\"visible\":false") || NeatHas("\"id\":\"status-text\"")) { return 27; }
+    if (NeatLastStatusHas("Ready")) { return 28; }
+    if (!NeatLastCommandHas("\"neat\":\"update\",\"id\":\"root-path\"", "\"text\":\"Loading...\"")) { return 29; }
+    if (s.SnapshotLoaded || s.RootValid || s.SnapshotLen != 0) { return 30; }
+    CompletePendingCatalog(ref s, "0.8.1", ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                           ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.CatalogState != MC.CatalogReady || s.CatalogSlot != 1 || MC.HasPending(s)) { return 31; }
+    if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 32; }
+    if (NeatHas("\"id\":\"banner\",\"visible\":false") || NeatHas("\"id\":\"status-text\"")) { return 33; }
+    if (NeatLastStatusHas("Ready")) { return 34; }
+    if (!NeatLastCommandHas("\"neat\":\"update\",\"id\":\"root-path\"", "\"text\":\"Unavailable\"")) { return 35; }
+    if (s.SnapshotLoaded || s.RootValid || s.SnapshotLen != 0) { return 36; }
+    return 0;
+}
+
+private i32 TestMissingSnapshotDifferentCardSelection() {
+    mut MC.State s = MC.NewState();
+    mut buffer releasesDoc = Buffer.New(65536);
+    mut buffer snapshotDoc = Buffer.New(65536);
+    mut buffer catalogDoc = Buffer.New(65536);
+    mut buffer requestBuf = Buffer.New(8192);
+    mut buffer cmd = Buffer.New(16384);
+    mut buffer token = Buffer.New(16384);
+    mut buffer decoded = Buffer.New(16384);
+    if (Fill(ref snapshotDoc, "stale") != 5) { return 1; }
+    mut i32 rc = MissingSnapshotStartup(ref s, "{\"id\":1,\"ok\":true,\"data\":{}}",
+                                        ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                                        ref requestBuf, ref cmd, ref token, ref decoded);
+    if (rc != 0) { return 10 + rc; }
+    mut buffer sentinel = Str.ToBuffer("stale");
+    if (!SameBytes(in snapshotDoc, 5, in sentinel, 5)) { return 20; }
+    s.UninstallArmed = true;
+    s.UninstallTicks = 160;
+    ResetProbes();
+    SendUiMessage(ref s, "{\"neat\":\"event\",\"event\":\"click\",\"id\":\"release-0\",\"action\":\"select-release\",\"name\":\"\",\"value\":\"\"}",
+                  ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                  ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.SelectedSlot != 0 || s.UninstallArmed || s.UninstallTicks != 0) { return 21; }
+    if (!UninstallLabelReset() || !UninstallArmedRemoved()) { return 22; }
+    if (s.CatalogState != MC.CatalogLoading || s.CatalogSlot != 0 ||
+        !MC.HasPendingKind(s, MC.PendingCatalog)) { return 23; }
+    if (NifeCount() != 1 || !NifeHas("\"command\":\"catalog\"") || !NifeHas("\"version\":\"nightly\"")) { return 24; }
+    if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 25; }
+    if (NeatHas("\"id\":\"banner\",\"visible\":false") || NeatHas("\"id\":\"status-text\"")) { return 26; }
+    if (NeatLastStatusHas("Ready")) { return 27; }
+    if (!NeatLastCommandHas("\"neat\":\"update\",\"id\":\"root-path\"", "\"text\":\"Loading...\"")) { return 28; }
+    if (s.SnapshotLoaded || s.RootValid || s.SnapshotLen != 0 || s.DefaultPresent) { return 29; }
+    if (!SameBytes(in snapshotDoc, 5, in sentinel, 5)) { return 30; }
+    CompletePendingCatalog(ref s, "nightly", ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                           ref requestBuf, ref cmd, ref token, ref decoded);
+    if (s.CatalogState != MC.CatalogReady || s.CatalogSlot != 0 || MC.HasPending(s)) { return 31; }
+    if (!s.StatusLocked || !s.StatusError || !s.BannerShown) { return 32; }
+    if (NeatHas("\"id\":\"banner\",\"visible\":false") || NeatHas("\"id\":\"status-text\"")) { return 33; }
+    if (NeatLastStatusHas("Ready")) { return 34; }
+    if (!NeatLastCommandHas("\"neat\":\"update\",\"id\":\"root-path\"", "\"text\":\"Unavailable\"")) { return 35; }
+    if (s.SnapshotLoaded || s.RootValid || s.SnapshotLen != 0 || s.DefaultPresent) { return 36; }
+    if (!SameBytes(in snapshotDoc, 5, in sentinel, 5)) { return 37; }
+    rc = RecoverMissingSnapshotWithRefresh(ref s, 0, "nightly",
+                                           ref releasesDoc, ref snapshotDoc, ref catalogDoc,
+                                           ref requestBuf, ref cmd, ref token, ref decoded);
+    if (rc != 0) { return 40 + rc; }
+    return 0;
+}
+
 private i32 TestCatalogMissingDescriptionClearsDetail() {
     mut MC.State s = MC.NewState();
     mut buffer releasesDoc = Buffer.New(65536);
@@ -2237,6 +2470,12 @@ public i32 Main() {
     if (rc != 0) { Console.WriteLine("host-probe: same-card dismissed error failed"); return 560 + rc; }
     rc = TestDifferentCardClearsPinnedError();
     if (rc != 0) { Console.WriteLine("host-probe: different-card pinned error failed"); return 800 + rc; }
+    rc = TestMissingSnapshotSameCardSelection();
+    if (rc != 0) { Console.WriteLine("host-probe: missing snapshot same-card selection failed"); return 1600 + rc; }
+    rc = TestMissingSnapshotSameCardCatalogRetry();
+    if (rc != 0) { Console.WriteLine("host-probe: missing snapshot same-card catalog retry failed"); return 1700 + rc; }
+    rc = TestMissingSnapshotDifferentCardSelection();
+    if (rc != 0) { Console.WriteLine("host-probe: missing snapshot different-card selection failed"); return 1800 + rc; }
     rc = TestCatalogMissingDescriptionClearsDetail();
     if (rc != 0) { Console.WriteLine("host-probe: missing description detail clear failed"); return 600 + rc; }
     rc = TestReleaseOverflowInitial();
