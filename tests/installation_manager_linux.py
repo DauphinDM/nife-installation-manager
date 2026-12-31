@@ -173,7 +173,7 @@ def paused_request(request, suffix, mutate, command, version, fail=False, **fiel
     return result["value"]
 
 
-def exercise(request, home, asset):
+def exercise(request, home, asset, nightly_catalog):
     root = home / "data/nife"
     stable = root / STABLE
     compiler = stable / "bin/nifec"
@@ -276,6 +276,31 @@ def exercise(request, home, asset):
     snapshot = request("uninstall", "nightly")
     assert not snapshot["defaultVersion"] and not snapshot["installed"]
     assert not (root / "nightly").exists() and not default.is_symlink()
+    original_nightly_catalog = nightly_catalog.read_bytes()
+    nightly_catalog.unlink()
+    try:
+        legacy_nightly = request("catalog", "nightly")
+        assert legacy_nightly["legacy"]
+        assert [item["id"] for item in legacy_nightly["components"]] == [
+            "compiler", "libraries", "examples", "engine", "docs"
+        ], legacy_nightly["components"]
+        snapshot = request("install", "nightly", components=["compiler", "libraries"])
+        assert snapshot["defaultVersion"] == "nightly", snapshot
+        assert (root / ".default").read_text().strip() == "nightly"
+        nightly_compiler = root / "nightly/bin/nifec"
+        assert nightly_compiler.read_bytes() == b"nightly"
+        assert default.samefile(nightly_compiler) and user_bin.samefile(nightly_compiler)
+        assert (root / "nightly/share/nife/lib/Math.nife").is_file()
+        assert (root / "nightly/share/nife/lib/Vector.nife").is_file()
+        assert {p.name for p in (root / "nightly/.installed").iterdir()} == {
+            "compiler", "libraries"
+        }
+        snapshot = request("uninstall", "nightly")
+        assert not snapshot["defaultVersion"] and not snapshot["installed"]
+        assert not (root / "nightly").exists() and not default.is_symlink()
+        assert not user_bin.exists() and not user_bin.is_symlink()
+    finally:
+        nightly_catalog.write_bytes(original_nightly_catalog)
     legacy = request("catalog", LEGACY)
     assert [item["id"] for item in legacy["components"]] == [
         "compiler", "libraries", "examples", "docs"
@@ -1420,6 +1445,7 @@ def main():
         with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
             base = f"http://127.0.0.1:{server.server_port}"
             asset = fixtures(web, base)
+            nightly_catalog = web / "DauphinDM/nife" / COMMIT / "lib/catalog.json"
             os.environ.pop("NIFE_INSTALL_ROOT", None)
             os.environ.update(HOME=str(home), XDG_DATA_HOME=str(home / "data"),
                               NIFE_MANAGER_API_BASE=base, NIFE_MANAGER_RAW_BASE=base,
@@ -1429,7 +1455,7 @@ def main():
             try:
                 manager = Manager(args.lib)
                 try:
-                    exercise(manager.request, home, asset)
+                    exercise(manager.request, home, asset, nightly_catalog)
                 finally:
                     manager.destroy(manager.handle)
                 exercise_defaults(args.lib, home)

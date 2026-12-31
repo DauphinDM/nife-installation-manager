@@ -250,7 +250,7 @@ struct Catalog {
         string ref = info[nightly ? "commit" : "tag"].text();
         check(!ref.empty(), "Nightly requires a pinned commit SHA. Refresh releases.");
         string raw = env("NIFE_MANAGER_RAW_BASE", "https://raw.githubusercontent.com");
-        auto data = fetch(raw + "/DauphinDM/nife/" + ref + "/lib/catalog.json", stop, kMaxJsonBodyBytes, !nightly);
+        auto data = fetch(raw + "/DauphinDM/nife/" + ref + "/lib/catalog.json", stop, kMaxJsonBodyBytes, true);
         components["compiler"] = {"Compiler", "Nife compiler and native tools", "Toolchain", {}};
         components["examples"] = {"Examples", "Examples and shaders", "Extras", {}};
         components["docs"] = {"Documentation", "Offline documentation", "Extras", {}};
